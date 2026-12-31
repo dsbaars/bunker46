@@ -202,6 +202,19 @@ describe('BunkerRpcHandler', () => {
       expect(signEvent).not.toHaveBeenCalled();
     });
 
+    it.each([undefined, null, '1', -1, 1.5, 65536])(
+      'refuses to sign kind %j and records no request, which could mean every kind',
+      async (kind) => {
+        vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(
+          makeConnection([{ method: 'sign_event' }]) as never,
+        );
+        const res = await handle(request('sign_event', [JSON.stringify({ kind, tags: [] })]));
+        expect(res.error).toBe('Invalid event kind');
+        expect(signEvent).not.toHaveBeenCalled();
+        expect(connections.requestPermissions).not.toHaveBeenCalled();
+      },
+    );
+
     it('a method-level sign_event permission (no kind) allows any kind', async () => {
       vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(
         makeConnection([{ method: 'sign_event' }]) as never,

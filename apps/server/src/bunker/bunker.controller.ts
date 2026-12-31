@@ -17,7 +17,8 @@ import { Throttle } from '@nestjs/throttler';
 import {
   SafeRelayUrlSchema,
   SafeRelayUrlsSchema,
-  PermissionDescriptorSchema,
+  PermissionDescriptorsSchema,
+  type PermissionDescriptor,
   type RelayStatusDto,
 } from '@bunker46/shared-types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
@@ -71,10 +72,14 @@ export class BunkerController {
       throw new Error('Key not found');
     }
 
-    // Operator-chosen permission seed (default-deny, operator-authoritative). Validated and deduped;
-    // an absent/empty/invalid list leaves the connection to fall back to the conservative defaults.
-    const parsedPerms = PermissionDescriptorSchema.array().safeParse(body.permissions);
-    const permissions = parsedPerms.success ? parsedPerms.data : undefined;
+    // Operator-chosen permission seed. An empty list means that the connection may do nothing; only an
+    // absent list falls back to the conservative defaults.
+    let permissions: PermissionDescriptor[] | undefined;
+    if (body.permissions !== undefined) {
+      const parsed = PermissionDescriptorsSchema.safeParse(body.permissions);
+      if (!parsed.success) throw new BadRequestException('Invalid permissions');
+      permissions = parsed.data;
+    }
 
     const relays = await this.getActiveRelaysForUser(req.user.sub);
     const secret = randomBytes(16).toString('hex');

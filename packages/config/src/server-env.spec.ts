@@ -63,6 +63,33 @@ describe('serverEnvSchema', () => {
     });
   });
 
+  describe('TRUST_PROXY', () => {
+    const parse = (TRUST_PROXY?: string) => serverEnvSchema.safeParse({ ...baseEnv, TRUST_PROXY });
+
+    it.each([undefined, '', 'false', '0', 'no'])('trusts no proxy for %j', (value) => {
+      expect(parse(value).data?.TRUST_PROXY).toBe(false);
+    });
+
+    it.each(['true', '1', 'yes', 'TRUE'])('trusts only private addresses for %j', (value) => {
+      expect(parse(value).data?.TRUST_PROXY).toBe('loopback,linklocal,uniquelocal');
+    });
+
+    it('accepts a list of addresses and ranges', () => {
+      expect(parse('loopback, 203.0.113.7, 10.0.0.0/8, 2001:db8::/32').data?.TRUST_PROXY).toBe(
+        'loopback,203.0.113.7,10.0.0.0/8,2001:db8::/32',
+      );
+    });
+
+    it.each(['2', 'maybe', ',', '10.0.0.0/33', '0.0.0.0/0', '::/0', 'loopback,proxy.example.com'])(
+      'rejects %j',
+      (value) => {
+        const result = parse(value);
+        expect(result.success).toBe(false);
+        expect(result.error?.issues[0]?.path).toEqual(['TRUST_PROXY']);
+      },
+    );
+  });
+
   describe('production secret validation', () => {
     const strongSecrets = {
       JWT_SECRET: 'Vq8c3Jt0pN7xR2wL5kZ9bH4dM6sA1eF3gC8uY2nB7oP',

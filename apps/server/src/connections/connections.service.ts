@@ -78,8 +78,8 @@ export class ConnectionsService {
     },
     /**
      * Operator-chosen permission seed (granted). When the operator picks permissions while generating
-     * a bunker:// URI, those are the authoritative grants for the auto-created connection. Omitted (or
-     * empty) falls back to DEFAULT_CONNECTION_PERMISSIONS so a connection is never left fail-open.
+     * a bunker:// URI or importing a nostrconnect:// URI, those are the authoritative grants. An empty
+     * list grants nothing; only an omitted one falls back to DEFAULT_CONNECTION_PERMISSIONS.
      */
     seedPermissions?: PermissionDescriptor[],
   ) {
@@ -104,22 +104,20 @@ export class ConnectionsService {
       },
     });
 
-    // Seed the connection's granted permissions so it is usable under the default-deny RPC handler
-    // without being fail-open. Prefer the operator's explicit choice (e.g. picked while generating the
-    // bunker:// URI); otherwise fall back to a conservative default set. Callers with an explicit list
-    // (controller body.perms / the connect request's perms param) can still adjust these afterwards.
-    const seed =
-      seedPermissions && seedPermissions.length > 0
-        ? seedPermissions
-        : DEFAULT_CONNECTION_PERMISSIONS;
-    await this.prisma.connectionPermission.createMany({
-      data: seed.map((p) => ({
-        connectionId: conn.id,
-        method: p.method,
-        kind: p.kind ?? null,
-        allowed: true,
-      })),
-    });
+    // Seed the granted permissions: the operator's explicit choice, even when that is nothing, or
+    // else a conservative default set. The RPC handler denies everything that is not granted here.
+    const seed = seedPermissions ?? DEFAULT_CONNECTION_PERMISSIONS;
+    if (seed.length > 0) {
+      await this.prisma.connectionPermission.createMany({
+        data: seed.map((p) => ({
+          connectionId: conn.id,
+          method: p.method,
+          kind: p.kind ?? null,
+          allowed: true,
+        })),
+        skipDuplicates: true,
+      });
+    }
 
     await this.eventsService.publishUserActivity(userId);
 
@@ -209,21 +207,19 @@ export class ConnectionsService {
     });
   }
 
-  /** Operator approves pending permission requests (all, or a given subset), turning them into grants. */
-  async approveRequests(
-    connectionId: string,
-    userId: string,
-    permissions?: PermissionDescriptor[],
-  ) {
+  /**
+   * Operator approves the given pending permission requests, turning them into grants. The list is
+   * required: a client can add requests at any time, so "all pending" could include some that the
+   * operator has never seen.
+   */
+  async approveRequests(connectionId: string, userId: string, permissions: PermissionDescriptor[]) {
     const conn = await this.prisma.bunkerConnection.findUnique({ where: { id: connectionId } });
     if (!conn || conn.userId !== userId) throw new NotFoundException();
     await this.prisma.connectionPermission.updateMany({
       where: {
         connectionId,
         allowed: false,
-        ...(permissions?.length
-          ? { OR: permissions.map((p) => ({ method: p.method, kind: p.kind ?? null })) }
-          : {}),
+        OR: permissions.map((p) => ({ method: p.method, kind: p.kind ?? null })),
       },
       data: { allowed: true },
     });

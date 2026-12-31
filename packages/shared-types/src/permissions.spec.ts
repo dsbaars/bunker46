@@ -34,6 +34,14 @@ describe('permissions', () => {
     expect(perms[1]?.kind).toBe(4);
   });
 
+  it.each(['', 'abc', '-1', '1.5', '1e3', '65536', ' 1'])(
+    'should not read the malformed kind %j as every kind',
+    (kind) => {
+      expect(() => parsePermissionString(`sign_event:${kind}`)).toThrow();
+      expect(parsePermissionList(`sign_event:${kind},ping`)).toEqual([{ method: 'ping' }]);
+    },
+  );
+
   it('should check wildcard permission (no kind restriction)', () => {
     const granted = [{ method: 'sign_event' as const }];
     expect(checkPermission(granted, { method: 'sign_event', kind: 1 })).toBe(true);

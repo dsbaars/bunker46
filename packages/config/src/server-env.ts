@@ -22,6 +22,14 @@ function isInsecureProductionSecret(value: string): boolean {
   return false;
 }
 
+/** Names that Fastify's `trustProxy` accepts for well-known address ranges. */
+const PROXY_RANGE_NAMES = ['loopback', 'linklocal', 'uniquelocal'] as const;
+
+/** A range name, an IP address or a CIDR range. A /0 is refused, because it would trust everyone. */
+const ProxyRangeSchema = z
+  .union([z.enum(PROXY_RANGE_NAMES), z.ipv4(), z.ipv6(), z.cidrv4(), z.cidrv6()])
+  .refine((range) => !range.endsWith('/0'));
+
 export const serverEnvSchema = z
   .object({
     DATABASE_URL: z.string().url(),
@@ -54,15 +62,34 @@ export const serverEnvSchema = z
       .transform((s) => s !== 'false' && s !== '0'),
 
     /**
-     * When "true", "1", or "yes", trust X-Forwarded-For / X-Real-IP from a reverse proxy (e.g. Caddy).
-     * Enables correct client IP for sessions and throttling. Only enable when the app is behind a proxy
-     * that sets these headers; do not enable if clients can reach the app directly.
+     * Which reverse proxies to believe about the client IP (X-Forwarded-For), used for sessions and
+     * throttling: a comma-separated list of IP addresses and CIDR ranges, or "true", "1" or "yes" for
+     * every proxy on a loopback or private address. The client IP is the last address in the chain
+     * that is not a trusted proxy, so addresses that a client puts in the header itself are ignored.
+     * Results in a value for Fastify's `trustProxy`, which must never be `true`: that trusts everyone.
      */
     TRUST_PROXY: z
       .string()
       .optional()
       .default('false')
-      .transform((s) => s === 'true' || s === '1' || s === 'yes'),
+      .transform((raw, ctx): string | false => {
+        const value = raw.trim().toLowerCase();
+        if (['', 'false', '0', 'no'].includes(value)) return false;
+        if (['true', '1', 'yes'].includes(value)) return PROXY_RANGE_NAMES.join(',');
+        const ranges = value
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const invalid = ranges.filter((range) => !ProxyRangeSchema.safeParse(range).success);
+        if (ranges.length === 0 || invalid.length > 0) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: `TRUST_PROXY must be true, false or a list of IP addresses and CIDR ranges, not "${invalid.join(', ') || raw}"`,
+          });
+          return z.NEVER;
+        }
+        return ranges.join(',');
+      }),
 
     /**
      * Optional notice shown on the login (and register) page, e.g. to warn that this is a testing

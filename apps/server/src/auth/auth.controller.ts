@@ -220,7 +220,7 @@ export class AuthController {
   @ApiBearerAuth()
   @HttpCode(HttpStatus.OK)
   async enableTotp(
-    @Req() req: FastifyRequest & { user: { sub: string; sessionId?: string } },
+    @Req() req: FastifyRequest & { user: { sub: string } },
     @Body() body: { secret: string; code: string },
   ) {
     const { verifySync } = await import('otplib');
@@ -228,10 +228,8 @@ export class AuthController {
     const valid = result.valid;
     if (!valid) return { success: false, message: 'Invalid TOTP code' };
 
+    // This ends all sessions of the user, so they have to log in again, with a code.
     await this.totpService.enableTotp(req.user.sub, body.secret);
-    if (req.user.sessionId) {
-      await this.authService.revokeSession(req.user.sub, req.user.sessionId);
-    }
     return { success: true, requireReauth: true };
   }
 

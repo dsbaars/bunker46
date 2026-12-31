@@ -199,7 +199,7 @@ describe('ConnectionsService', () => {
       ]);
     });
 
-    it('falls back to the default seed when the operator-chosen list is empty', async () => {
+    it('grants nothing when the operator-chosen list is empty', async () => {
       vi.mocked(prisma.nsecKey!.findFirst!).mockResolvedValue({
         id: 'key-1',
         userId: 'user-1',
@@ -207,10 +207,8 @@ describe('ConnectionsService', () => {
 
       await service.createConnection('user-1', 'key-1', 'client-pub', { name: 'App' }, []);
 
-      const seedArg = vi.mocked(prisma.connectionPermission!.createMany!).mock.calls[0]?.[0] as {
-        data: Array<{ method: string; kind: number | null }>;
-      };
-      expect(seedArg.data.map((p) => p.kind)).toEqual(expect.arrayContaining([0, 1, 3, 4, 7]));
+      expect(prisma.bunkerConnection?.create).toHaveBeenCalled();
+      expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when the nsec key does not belong to the user (C1)', async () => {
@@ -381,23 +379,13 @@ describe('ConnectionsService', () => {
         id: 'conn-1',
         userId: 'other',
       } as never);
-      await expect(service.approveRequests('conn-1', 'user-1')).rejects.toThrow(NotFoundException);
+      await expect(
+        service.approveRequests('conn-1', 'user-1', [{ method: 'nip44_decrypt' }]),
+      ).rejects.toThrow(NotFoundException);
       expect(prisma.connectionPermission?.updateMany).not.toHaveBeenCalled();
     });
 
-    it('approves all pending requests by flipping allowed to true', async () => {
-      vi.mocked(prisma.bunkerConnection!.findUnique!).mockResolvedValue({
-        id: 'conn-1',
-        userId: 'user-1',
-      } as never);
-      await service.approveRequests('conn-1', 'user-1');
-      expect(prisma.connectionPermission?.updateMany).toHaveBeenCalledWith({
-        where: { connectionId: 'conn-1', allowed: false },
-        data: { allowed: true },
-      });
-    });
-
-    it('approves only the given subset when provided', async () => {
+    it('approves only the given requests', async () => {
       vi.mocked(prisma.bunkerConnection!.findUnique!).mockResolvedValue({
         id: 'conn-1',
         userId: 'user-1',

@@ -1,7 +1,15 @@
-import { Injectable, UnauthorizedException, ForbiddenException, Inject } from '@nestjs/common';
+import {
+  Injectable,
+  UnauthorizedException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+} from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UsersService } from '../users/users.service.js';
+import { TotpAttempts } from './totp-attempts.js';
 import { TotpService } from './totp.service.js';
 import { randomBytes, createHmac } from 'node:crypto';
 
@@ -16,6 +24,8 @@ interface JwtPayload {
 
 @Injectable()
 export class AuthService {
+  private readonly totpAttempts = new TotpAttempts();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly usersService: UsersService,
@@ -105,8 +115,19 @@ export class AuthService {
       throw new ForbiddenException('TOTP not enabled');
     }
 
+    // No await between the check and the count, so parallel requests cannot get extra guesses.
+    if (this.totpAttempts.isBlocked(userId)) {
+      throw new HttpException(
+        'Too many invalid codes. Try again in 15 minutes.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
     const valid = this.totpService.verifyToken(user.totpSecret, code);
-    if (!valid) throw new UnauthorizedException('Invalid TOTP code');
+    if (!valid) {
+      this.totpAttempts.recordFailure(userId);
+      throw new UnauthorizedException('Invalid TOTP code');
+    }
+    this.totpAttempts.reset(userId);
 
     return this.createTokens(user.id, user.username, true, sessionContext, user.role, true);
   }

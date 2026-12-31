@@ -1,11 +1,46 @@
 import 'reflect-metadata';
-import { NotFoundException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateSecretKey } from 'nostr-tools/pure';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BunkerController } from './bunker.controller.js';
 
 describe('BunkerController', () => {
+  describe('generateBunkerUri', () => {
+    const registerPendingSecret = vi.fn();
+    const controller = new BunkerController(
+      { registerPendingSecret, syncUser: vi.fn() } as never,
+      {} as never,
+      { buildBunkerUri: vi.fn() } as never,
+      {} as never,
+      {
+        nsecKey: { findUnique: vi.fn().mockResolvedValue({ userId: 'user-1', publicKey: 'pub' }) },
+        relayConfig: { findMany: vi.fn().mockResolvedValue([]) },
+      } as never,
+      [],
+    );
+    const generate = (permissions?: unknown) =>
+      controller.generateBunkerUri({ user: { sub: 'user-1' } } as never, {
+        nsecKeyId: 'key-1',
+        permissions,
+      });
+
+    beforeEach(() => registerPendingSecret.mockReset());
+
+    it.each([[undefined], [[]], [[{ method: 'sign_event', kind: 1 }]]])(
+      'keeps the chosen permissions %j as they are',
+      async (permissions) => {
+        await generate(permissions);
+        expect(registerPendingSecret.mock.calls[0]?.[2].permissions).toEqual(permissions);
+      },
+    );
+
+    it('answers 400 to an invalid list instead of granting the defaults', async () => {
+      await expect(generate([{ method: 'unknown' }])).rejects.toThrow(BadRequestException);
+      expect(registerPendingSecret).not.toHaveBeenCalled();
+    });
+  });
+
   describe('testRelay', () => {
     const url = 'wss://relay.example.com';
     const req = { user: { sub: 'user-1' } } as never;
