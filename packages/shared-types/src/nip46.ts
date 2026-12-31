@@ -10,12 +10,17 @@ export const Nip46Method = z.enum([
   'nip44_encrypt',
   'nip44_decrypt',
   'switch_relays',
+  'logout',
 ]);
 export type Nip46Method = z.infer<typeof Nip46Method>;
 
+/**
+ * `method` is deliberately any string, not `Nip46Method`: NIP-46 requires unknown or unsupported
+ * methods to be replied to with an error, so they have to reach the RPC handler.
+ */
 export const Nip46RequestSchema = z.object({
   id: z.string(),
-  method: Nip46Method,
+  method: z.string(),
   params: z.array(z.string()),
 });
 export type Nip46Request = z.infer<typeof Nip46RequestSchema>;
@@ -69,7 +74,8 @@ export interface SigningLogEntryDto {
   connectionId: string | null;
   connectionName: string;
   clientPubkey: string;
-  method: Nip46Method;
+  // Not limited to Nip46Method: rejected requests for unsupported methods are logged too.
+  method: string;
   eventKind?: number;
   result: 'approved' | 'denied' | 'error';
   durationMs: number;
