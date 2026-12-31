@@ -74,9 +74,17 @@ describe('ConnectionsService', () => {
       expect(encryption.encrypt).toHaveBeenCalledWith(hex);
     });
 
+    it('should accept an uppercase public key and store it in lowercase', async () => {
+      await service.addNsecKey('user-1', nsecHex, publicKey.toUpperCase(), 'Label');
+      expect(prisma.nsecKey?.create).toHaveBeenCalledWith({
+        data: { userId: 'user-1', publicKey, encryptedNsec: 'encrypted', label: 'Label' },
+      });
+    });
+
     it.each([
       ['a public key of another secret key', getPublicKey(generateSecretKey())],
       ['a missing public key', undefined],
+      ['a public key that is not a string', 1],
     ])('should reject %s', async (_name, otherPublicKey) => {
       await expect(service.addNsecKey('user-1', nsecHex, otherPublicKey, 'Label')).rejects.toThrow(
         new BadRequestException('publicKey does not match nsecHex'),

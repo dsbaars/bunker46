@@ -43,7 +43,7 @@ export class ConnectionsService {
    */
   async addNsecKey(userId: string, nsecHex: unknown, publicKey: unknown, label: string) {
     const key = parseSecretKey(nsecHex);
-    if (publicKey !== key.publicKey) {
+    if (typeof publicKey !== 'string' || publicKey.toLowerCase() !== key.publicKey) {
       throw new BadRequestException('publicKey does not match nsecHex');
     }
     const encryptedNsec = this.encryption.encrypt(key.nsecHex);
