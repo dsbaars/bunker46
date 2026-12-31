@@ -106,6 +106,8 @@ testWithAuth('capture dashboard', async ({ loggedInPage: page }) => {
     .waitFor({ state: 'visible', timeout: 15000 });
   await page.getByText('17').first().waitFor({ state: 'visible', timeout: 10000 });
   await page.getByText('Active Sessions').waitFor({ state: 'visible', timeout: 5000 });
+  // The charts grow to their final height in 1 second.
+  await page.waitForTimeout(1500);
   await saveAsWebp(page, 'dashboard', false);
 });
 
