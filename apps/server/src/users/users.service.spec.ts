@@ -190,6 +190,29 @@ describe('UsersService', () => {
     });
   });
 
+  describe('updateTotpSecret', () => {
+    it('should turn on TOTP and end every session in one transaction', async () => {
+      const calls: string[] = [];
+      const tx = {
+        user: { update: vi.fn(async () => calls.push('update')) },
+        session: { deleteMany: vi.fn(async () => calls.push('deleteMany')) },
+      };
+      prisma.$transaction = vi.fn((cb: (client: unknown) => unknown) =>
+        Promise.resolve(cb(tx)),
+      ) as unknown as PrismaService['$transaction'];
+
+      await usersService.updateTotpSecret('user-1', 'encrypted');
+
+      expect(tx.user.update).toHaveBeenCalledWith({
+        where: { id: 'user-1' },
+        data: { totpSecret: 'encrypted', totpEnabled: true },
+      });
+      // No exception for the current session: that one was made without a second factor too.
+      expect(tx.session.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
+      expect(calls).toEqual(['update', 'deleteMany']);
+    });
+  });
+
   describe('getUserSettings', () => {
     it('should return date and time format', async () => {
       vi.mocked(prisma.user!.findUnique!).mockResolvedValue(mockUser);

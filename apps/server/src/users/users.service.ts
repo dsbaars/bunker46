@@ -112,10 +112,17 @@ export class UsersService {
     });
   }
 
+  /**
+   * Turn on TOTP and end every session, including the current one. Sessions from before were made
+   * without a second factor but count as verified, and would stay so on each refresh.
+   */
   async updateTotpSecret(userId: string, encryptedSecret: string): Promise<void> {
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { totpSecret: encryptedSecret, totpEnabled: true },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { totpSecret: encryptedSecret, totpEnabled: true },
+      });
+      await tx.session.deleteMany({ where: { userId } });
     });
   }
 
