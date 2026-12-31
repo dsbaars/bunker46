@@ -98,6 +98,16 @@ export function resolvePeriod(request: PeriodRequest, now: Date, tz?: string): P
   const timeOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
   const dayOptions = { month: 'short', day: 'numeric' } as const;
 
+  /** Times that occur twice, because the clock goes back, also get the time zone offset. */
+  const withTimeLabels = (starts: number[], options: Intl.DateTimeFormatOptions) => {
+    const buckets = starts.map(labeller(options));
+    const repeated = new Set(
+      buckets.map((b) => b.label).filter((label, i, all) => all.indexOf(label) !== i),
+    );
+    const withOffset = labeller({ ...options, timeZoneName: 'short' });
+    return buckets.map((b) => (repeated.has(b.label) ? withOffset(b.start.getTime()) : b));
+  };
+
   /** First instant of a calendar date. */
   const startOfDay = (date: string): number => {
     const midnight = Date.parse(date);
@@ -111,9 +121,8 @@ export function resolvePeriod(request: PeriodRequest, now: Date, tz?: string): P
   /** The `count` slots of `step` up to and including the current one. */
   const slotsUntilNow = (count: number, step: number) => {
     const current = Math.floor(nowMs / step) * step;
-    return Array.from({ length: count }, (_, i) => current - (count - 1 - i) * step).map(
-      labeller(timeOptions),
-    );
+    const starts = Array.from({ length: count }, (_, i) => current - (count - 1 - i) * step);
+    return withTimeLabels(starts, timeOptions);
   };
 
   /** Points from `from` to `to`, without those that are still in the future. */
@@ -171,7 +180,7 @@ export function resolvePeriod(request: PeriodRequest, now: Date, tz?: string): P
         const starts: number[] = [];
         for (let ms = start; ms < end && ms <= nowMs; ms += HOUR_MS) starts.push(ms);
         const options = days === 1 ? timeOptions : { ...dayOptions, ...timeOptions };
-        return { ...span, unit: 'hour', buckets: starts.map(labeller(options)) };
+        return { ...span, unit: 'hour', buckets: withTimeLabels(starts, options) };
       }
       const unit = days <= MAX_DAYS_PER_DAY ? 'day' : days <= MAX_DAYS_PER_WEEK ? 'week' : 'month';
       const options =

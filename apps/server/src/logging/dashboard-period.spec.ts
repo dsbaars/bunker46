@@ -77,6 +77,19 @@ describe('resolvePeriod', () => {
     ]);
   });
 
+  it('adds the offset to an hour that occurs twice', () => {
+    const repeated = ['02:00 GMT+2', '02:00 GMT+1'];
+    const day = labels(custom('2026-10-25', '2026-10-25'));
+    expect(day.slice(1, 5)).toEqual(['01:00', ...repeated, '03:00']);
+    expect(new Set(day).size).toBe(25);
+
+    const last24h = labels(resolvePeriod({ range: '24h' }, new Date('2026-10-25T11:00:00Z'), AMS));
+    expect(last24h).toEqual(expect.arrayContaining(repeated));
+    expect(new Set(last24h).size).toBe(24);
+
+    expect(new Set(labels(custom('2026-10-24', '2026-10-25'))).size).toBe(49);
+  });
+
   it('starts the day at the clock change when midnight is skipped', () => {
     // West and east of UTC: the clock goes from 00:00 to 01:00.
     expect(custom('2026-09-06', '2026-09-06', 'America/Santiago').start.toISOString()).toBe(

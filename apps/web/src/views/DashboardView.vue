@@ -244,7 +244,7 @@ function resultBadgeVariant(result: string) {
         <StatCard
           title="Actions (7d)"
           :value="stats.signingActions7d"
-          tooltip="Signing actions in the last 7 days."
+          tooltip="Signing actions today and in the 6 days before."
         >
           <template #icon>
             <BarChart3 class="w-5 h-5 text-muted-foreground shrink-0" />
