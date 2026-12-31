@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  Nip46Method,
   Nip46RequestSchema,
   Nip46ResponseSchema,
   BunkerPointerSchema,
@@ -33,18 +34,30 @@ describe('Nip46RequestSchema', () => {
       'nip44_encrypt',
       'nip44_decrypt',
       'switch_relays',
+      'logout',
     ] as const;
     for (const method of methods) {
+      expect(Nip46Method.safeParse(method).success).toBe(true);
       const result = Nip46RequestSchema.safeParse({ id: '1', method, params: [] });
       expect(result.success).toBe(true);
     }
   });
 
-  it('should reject invalid method', () => {
+  it('should accept unknown methods, so the signer can reply with an error', () => {
     const result = Nip46RequestSchema.safeParse({
       id: '1',
-      method: 'invalid_method',
+      method: 'unknown_method',
       params: [],
+    });
+    expect(result.success).toBe(true);
+    expect(Nip46Method.safeParse('unknown_method').success).toBe(false);
+  });
+
+  it('should reject non-string params', () => {
+    const result = Nip46RequestSchema.safeParse({
+      id: '1',
+      method: 'sign_event',
+      params: [{ kind: 1 }],
     });
     expect(result.success).toBe(false);
   });

@@ -10,10 +10,11 @@ import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import * as nip44 from 'nostr-tools/nip44';
 import * as nip04 from 'nostr-tools/nip04';
-import { BunkerRpcHandler } from './bunker-rpc.handler.js';
+import { BunkerRpcHandler, sanitizeMethodName } from './bunker-rpc.handler.js';
 import {
   Nip46RequestSchema,
   SafeRelayUrlSchema,
+  type Nip46Response,
   type PermissionDescriptor,
 } from '@bunker46/shared-types';
 import { NOSTR_CONSTANTS, NOSTR_DEFAULT_RELAYS_INJECTION_TOKEN } from '@bunker46/config';
@@ -312,24 +313,35 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    let parsed;
+    let payload: unknown;
     try {
-      parsed = Nip46RequestSchema.safeParse(JSON.parse(decryptedContent));
+      payload = JSON.parse(decryptedContent);
     } catch {
       this.logger.warn(`Failed to parse NIP-46 JSON from ${clientPubkey.slice(0, 12)}...`);
       return;
     }
 
+    const parsed = Nip46RequestSchema.safeParse(payload);
     if (!parsed.success) {
       this.logger.warn(`Invalid NIP-46 request schema from ${clientPubkey.slice(0, 12)}...`);
+      // Tell the client instead of leaving it to time out. Only for messages that name a method:
+      // answering a stray response (id, no method) could make two signers reply to each other forever.
+      const { id, method } = (payload ?? {}) as { id?: unknown; method?: unknown };
+      if (typeof id === 'string' && typeof method === 'string') {
+        await this.sendResponse(clientPubkey, signerSecretKey, relays, sanitizeMethodName(method), {
+          id,
+          error: 'Invalid request: params must be an array of strings',
+        });
+      }
       return;
     }
 
+    const methodName = sanitizeMethodName(parsed.data.method);
     this.logger.log(
-      `NIP-46 ${parsed.data.method} from ${clientPubkey.slice(0, 12)}... (id: ${parsed.data.id})`,
+      `NIP-46 ${methodName} from ${clientPubkey.slice(0, 12)}... (id: ${parsed.data.id})`,
     );
 
-    const response = await this.rpcHandler.handleRequest(
+    const { afterReply, ...response } = await this.rpcHandler.handleRequest(
       clientPubkey,
       signerPubkeyHex,
       parsed.data,
@@ -352,6 +364,18 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       (nsec) => getPublicKey(hexToBytes(nsec)),
     );
 
+    await this.sendResponse(clientPubkey, signerSecretKey, relays, methodName, response);
+    await afterReply?.();
+  }
+
+  /** Encrypt, sign and publish a response. Publish failures are logged, never thrown. */
+  private async sendResponse(
+    clientPubkey: string,
+    signerSecretKey: Uint8Array,
+    relays: string[],
+    methodName: string,
+    response: Nip46Response,
+  ) {
     const responseJson = JSON.stringify(response);
     const conversationKey = nip44.v2.utils.getConversationKey(signerSecretKey, clientPubkey);
     const encryptedResponse = nip44.v2.encrypt(responseJson, conversationKey);
@@ -368,9 +392,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
 
     try {
       await Promise.any(this.pool.publish(relays, responseEvent));
-      this.logger.log(
-        `NIP-46 response sent for ${parsed.data.method} to ${clientPubkey.slice(0, 12)}...`,
-      );
+      this.logger.log(`NIP-46 response sent for ${methodName} to ${clientPubkey.slice(0, 12)}...`);
     } catch (err) {
       this.logger.error(`Failed to publish NIP-46 response: ${err}`);
     }

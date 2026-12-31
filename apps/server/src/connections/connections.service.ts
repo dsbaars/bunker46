@@ -274,12 +274,15 @@ export class ConnectionsService {
    * (M1) prevents key-confusion: a client that holds connections to several of the user's keys
    * cannot have a request addressed to key A served by a connection bound to key B — which could
    * sign/decrypt with the wrong key under a different, possibly broader permission set.
+   *
+   * REVOKED connections are returned too, so the RPC handler can tell the client it was revoked. The
+   * caller MUST check the status before serving the request.
    */
   async findByClientAndSigner(clientPubkey: string, signerPubkey: string) {
     return this.prisma.bunkerConnection.findFirst({
       where: {
         clientPubkey,
-        status: { in: ['ACTIVE', 'PENDING'] },
+        status: { in: ['ACTIVE', 'PENDING', 'REVOKED'] },
         nsecKey: { publicKey: signerPubkey },
       },
       include: { permissions: true, nsecKey: true },

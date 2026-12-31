@@ -72,6 +72,7 @@ describe('BunkerRpcHandler', () => {
       requestPermissions: vi.fn().mockResolvedValue(undefined as never),
       touchActivity: vi.fn().mockResolvedValue(undefined as never),
       createConnection: vi.fn().mockResolvedValue(undefined as never),
+      deleteConnection: vi.fn().mockResolvedValue(undefined as never),
     };
     loggingService = { logSigningAction: vi.fn().mockResolvedValue(undefined as never) };
     eventsService = { publishUserActivity: vi.fn().mockResolvedValue(undefined as never) };
@@ -101,6 +102,47 @@ describe('BunkerRpcHandler', () => {
       const res = await handle(request('sign_event', [signEventJson(1)]));
       expect(res).toEqual({ id: 'req-1', error: 'Connection revoked' });
       expect(signEvent).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('unknown methods', () => {
+    it('replies with an error and logs it', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
+      const res = await handle(request('get_relays'));
+      expect(res).toEqual({ id: 'req-1', error: 'Unknown method: get_relays' });
+      expect(loggingService.logSigningAction).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'get_relays', result: 'ERROR' }),
+      );
+    });
+
+    it('sanitizes and truncates the client-supplied method name', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
+      const res = await handle(request(`a\nb${'x'.repeat(200)}`));
+      expect(res.error).toBe(`Unknown method: a?b${'x'.repeat(61)}`);
+    });
+  });
+
+  describe('logout', () => {
+    it('acks first and removes the connection only after the reply was sent', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
+      const { afterReply, ...res } = await handle(request('logout'));
+      expect(res).toEqual({ id: 'req-1', result: 'ack' });
+      expect(loggingService.logSigningAction).toHaveBeenCalledWith(
+        expect.objectContaining({ connectionId: 'conn-1', method: 'logout', result: 'APPROVED' }),
+      );
+      expect(connections.deleteConnection).not.toHaveBeenCalled();
+
+      await afterReply?.();
+      expect(connections.deleteConnection).toHaveBeenCalledExactlyOnceWith('conn-1', 'user-1');
+    });
+
+    it('does not let a REVOKED client clear its revocation', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(
+        makeConnection([], 'REVOKED') as never,
+      );
+      const res = await handle(request('logout'));
+      expect(res).toEqual({ id: 'req-1', error: 'Connection revoked' });
+      expect(res.afterReply).toBeUndefined();
     });
   });
 

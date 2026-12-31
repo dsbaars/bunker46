@@ -26,7 +26,7 @@ const loading = ref(true);
 const logsLoading = ref(false);
 
 // Methods the signer gates behind explicit permission (default-deny). The others
-// (connect, ping, get_public_key, switch_relays) are always available.
+// (connect, ping, get_public_key, switch_relays, logout) are always available.
 const GATED_METHODS = [
   'sign_event',
   'nip04_encrypt',
@@ -363,8 +363,9 @@ function formatTime(ts: string) {
           <p class="text-sm font-medium text-blue-600 dark:text-blue-400">Default-deny</p>
           <p class="text-xs text-muted-foreground mt-1">
             Only the granted permissions below are enforced. <span class="font-mono">connect</span>,
-            <span class="font-mono">ping</span>, <span class="font-mono">get_public_key</span> and
-            <span class="font-mono">switch_relays</span> are always available.
+            <span class="font-mono">ping</span>, <span class="font-mono">get_public_key</span>,
+            <span class="font-mono">switch_relays</span> and
+            <span class="font-mono">logout</span> are always available.
           </p>
         </div>
 
@@ -389,8 +390,8 @@ function formatTime(ts: string) {
           </div>
         </div>
         <p v-else class="mb-4 text-sm text-muted-foreground">
-          No permissions granted — this connection can only use connect, ping, get_public_key and
-          switch_relays.
+          No permissions granted — this connection can only use connect, ping, get_public_key,
+          switch_relays and logout.
         </p>
 
         <!-- Quick toggle for the gated capability methods. The toggle grants the method for ALL kinds
