@@ -154,7 +154,7 @@ model SigningLog {
   user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([connectionId])
-  @@index([userId])
+  @@index([userId, createdAt])
   @@index([createdAt])
   @@index([method])
   @@map("signing_logs")

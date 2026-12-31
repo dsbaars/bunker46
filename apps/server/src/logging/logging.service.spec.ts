@@ -115,6 +115,16 @@ describe('LoggingService', () => {
     });
   });
 
+  it('limits the activity feed to a period', async () => {
+    const start = new Date('2026-12-01T00:00:00Z');
+    const end = new Date('2026-12-11T00:00:00Z');
+    await service.getDashboardActivity('user-1', 1, 15, undefined, undefined, { start, end });
+
+    const where = { userId: 'user-1', createdAt: { gte: start, lt: end } };
+    expect(vi.mocked(prisma.signingLog!.findMany!).mock.calls[0]![0]!.where).toEqual(where);
+    expect(prisma.signingLog?.count).toHaveBeenCalledWith({ where });
+  });
+
   describe('getLogsForConnection', () => {
     it('should return paginated logs with total', async () => {
       vi.mocked(prisma.signingLog!.findMany!).mockResolvedValue([

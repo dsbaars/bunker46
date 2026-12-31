@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { LogResult } from '@/generated/prisma/client.js';
 import type { Prisma } from '@/generated/prisma/client.js';
+import { createdAtFilter, type TimeSpan } from './dashboard-period.js';
 
 interface LogEntry {
   connectionId: string;
@@ -50,6 +51,7 @@ export class LoggingService {
     limit = 15,
     connectionName?: string,
     method?: string,
+    period?: TimeSpan,
   ) {
     // Scope by the denormalized userId/connectionName so logs from deleted connections
     // (connectionId is null) still appear in the owner's activity feed.
@@ -57,6 +59,7 @@ export class LoggingService {
       userId,
       ...(connectionName ? { connectionName } : {}),
       ...(method ? { method } : {}),
+      ...(period ? { createdAt: createdAtFilter(period) } : {}),
     };
 
     const [data, total] = await Promise.all([

@@ -14,6 +14,31 @@ export interface PaginatedResponse<T> {
   totalPages: number;
 }
 
+/** Fixed periods of the dashboard. `7d` and `30d` are whole calendar days, today included. */
+export const DASHBOARD_PRESETS = ['1h', '24h', '7d', '30d'] as const;
+export type DashboardPreset = (typeof DASHBOARD_PRESETS)[number];
+export type DashboardRange = DashboardPreset | 'custom';
+
+/** Longest custom period, so that a request cannot ask for an unlimited number of chart points. */
+export const MAX_CUSTOM_RANGE_DAYS = 3660;
+
+/** First and last day (inclusive) of a custom period, as calendar dates in the user's time zone. */
+export const CustomRangeSchema = z
+  .object({
+    from: z.iso.date('from must be a date (YYYY-MM-DD)'),
+    to: z.iso.date('to must be a date (YYYY-MM-DD)'),
+  })
+  .refine((r) => r.from >= '2000-01-01', 'from must not be before 2000-01-01')
+  .refine((r) => r.from <= r.to, 'from must not be after to')
+  .refine(
+    (r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 < MAX_CUSTOM_RANGE_DAYS,
+    `The period must not be longer than ${MAX_CUSTOM_RANGE_DAYS} days`,
+  );
+export type CustomRange = z.infer<typeof CustomRangeSchema>;
+
+/** Time covered by one point of the activity chart. */
+export type ActivityBucketUnit = '5min' | 'hour' | 'day' | 'week' | 'month';
+
 export interface DashboardStatsDto {
   activeSessions: number;
   totalConnections: number;
@@ -23,7 +48,10 @@ export interface DashboardStatsDto {
   signingByMethod: Record<string, number>;
   signingByKind: Record<string, number>;
   activityBuckets: Array<{ label: string; count: number }>;
-  chartRange: '1h' | '24h' | '7d';
+  bucketUnit: ActivityBucketUnit;
+  chartRange: DashboardRange;
+  /** Time of the user's first logged action, or null when there is none. */
+  oldestActionAt: string | null;
   /** Distinct connection names the user has, for filter dropdowns. */
   connectionNames: string[];
   /** Distinct methods seen, for filter dropdowns. */

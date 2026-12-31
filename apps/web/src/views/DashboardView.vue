@@ -1,30 +1,93 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue';
-import { Activity, Link2, PenLine, BarChart3, ChevronLeft, ChevronRight } from '@lucide/vue';
+import { computed, ref, onMounted } from 'vue';
+import {
+  Activity,
+  BarChart3,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Link2,
+  PenLine,
+} from '@lucide/vue';
+import { useStore } from '@nanostores/vue';
 import { api } from '@/lib/api';
 import { useFormatting } from '@/composables/useFormatting';
 import { useActivityStream } from '@/composables/useActivityStream';
+import { toDateString } from '@/lib/formatting';
+import { $settings } from '@/stores/settings';
+import { DASHBOARD_PRESETS } from '@bunker46/shared-types';
 import type {
-  DashboardStatsDto,
+  ActivityBucketUnit,
   ActivityLogEntry,
+  CustomRange,
+  DashboardPreset,
+  DashboardRange,
+  DashboardStatsDto,
   PaginatedResponse,
 } from '@bunker46/shared-types';
 import StatCard from '@/components/ui/StatCard.vue';
 import Card from '@/components/ui/Card.vue';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
+import DateRangePicker from '@/components/ui/DateRangePicker.vue';
 import ActivityLineChart from '@/components/charts/ActivityLineChart.vue';
 import MethodBarChart from '@/components/charts/MethodBarChart.vue';
 import KindDoughnutChart from '@/components/charts/KindDoughnutChart.vue';
 
-type ChartRange = '1h' | '24h' | '7d';
-const RANGES: ChartRange[] = ['1h', '24h', '7d'];
+const PRESET_DESCRIPTIONS: Record<DashboardPreset, string> = {
+  '1h': 'Last hour',
+  '24h': 'Last 24 hours',
+  '7d': 'Last 7 days',
+  '30d': 'Last 30 days',
+};
+const UNIT_DESCRIPTIONS: Record<ActivityBucketUnit, string> = {
+  '5min': 'per 5 minutes',
+  hour: 'per hour',
+  day: 'per day',
+  week: 'per week',
+  month: 'per month',
+};
 
 const stats = ref<DashboardStatsDto | null>(null);
 const loading = ref(true);
+const { formatDate, formatDateTime } = useFormatting();
+const settings = useStore($settings);
+
+// --- Period, for the charts and the activity feed ---
+const range = ref<DashboardRange>('7d');
+const customRange = ref<CustomRange | null>(null);
 const chartLoading = ref(false);
-const chartRange = ref<ChartRange>('7d');
-const { formatDateTime } = useFormatting();
+const chartError = ref(false);
+
+const today = ref(toDateString(new Date()));
+const oldestDate = computed(() => {
+  const oldest = stats.value?.oldestActionAt;
+  return oldest ? toDateString(new Date(oldest)) : today.value;
+});
+
+/** Without a time, a date string would be midnight UTC, which can be the day before. */
+const formatDay = (date: string) => formatDate(`${date}T00:00:00`);
+
+const customDescription = computed(() => {
+  if (!customRange.value) return '';
+  const { from, to } = customRange.value;
+  return from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
+});
+const periodDescription = computed(() =>
+  range.value === 'custom' ? customDescription.value : PRESET_DESCRIPTIONS[range.value],
+);
+
+function periodParams() {
+  const params = new URLSearchParams({
+    range: range.value,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  });
+  if (range.value === 'custom' && customRange.value) {
+    params.set('from', customRange.value.from);
+    params.set('to', customRange.value.to);
+  }
+  return params;
+}
 
 // --- Activity feed state ---
 const activityData = ref<ActivityLogEntry[]>([]);
@@ -35,42 +98,70 @@ const activityLoading = ref(false);
 const filterConnection = ref('');
 const filterMethod = ref('');
 
-async function loadStats(range: ChartRange = chartRange.value, isRangeSwitch = false) {
-  if (isRangeSwitch) chartLoading.value = true;
-  else loading.value = true;
+// Responses can arrive out of order when the period changes quickly. Only the last one counts.
+let statsRequest = 0;
+let activityRequest = 0;
+
+async function loadStats() {
+  const request = ++statsRequest;
+  today.value = toDateString(new Date());
   try {
-    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    stats.value = await api.get<DashboardStatsDto>(
-      `/dashboard/stats?range=${range}&tz=${encodeURIComponent(tz)}`,
-    );
+    const result = await api.get<DashboardStatsDto>(`/dashboard/stats?${periodParams()}`);
+    if (request !== statsRequest) return;
+    stats.value = result;
+    chartError.value = false;
   } catch {
-    /* stats stays null */
-  } finally {
-    loading.value = false;
-    chartLoading.value = false;
+    if (request !== statsRequest) return;
+    // After a change of period the charts would show the wrong one. A failed refresh can wait.
+    if (chartLoading.value) chartError.value = true;
   }
+  loading.value = false;
+  chartLoading.value = false;
 }
 
 async function loadActivity() {
+  const request = ++activityRequest;
   activityLoading.value = true;
   try {
-    const params = new URLSearchParams({ page: String(activityPage.value), limit: '15' });
+    const params = periodParams();
+    params.set('page', String(activityPage.value));
+    params.set('limit', '15');
     if (filterConnection.value) params.set('connection', filterConnection.value);
     if (filterMethod.value) params.set('method', filterMethod.value);
     const res = await api.get<PaginatedResponse<ActivityLogEntry>>(`/dashboard/activity?${params}`);
+    if (request !== activityRequest) return;
     activityData.value = res.data;
     activityTotalPages.value = res.totalPages;
     activityTotal.value = res.total;
   } catch {
+    if (request !== activityRequest) return;
     activityData.value = [];
-  } finally {
-    activityLoading.value = false;
+    activityTotalPages.value = 1;
+    activityTotal.value = 0;
   }
+  activityLoading.value = false;
 }
 
-async function selectRange(range: ChartRange) {
-  chartRange.value = range;
-  await loadStats(range, true);
+function selectRange(next: DashboardRange) {
+  range.value = next;
+  activityPage.value = 1;
+  chartLoading.value = true;
+  loadStats();
+  loadActivity();
+}
+
+function selectCustomRange(value: CustomRange) {
+  customRange.value = value;
+  selectRange('custom');
+}
+
+function rangeButtonClass(active: boolean) {
+  return [
+    'px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
+    active
+      ? 'bg-primary text-primary-foreground'
+      : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
+  ];
 }
 
 function applyFilters() {
@@ -110,14 +201,6 @@ function resultBadgeVariant(result: string) {
     default:
       return 'secondary' as const;
   }
-}
-
-function rangeDescription(r: ChartRange) {
-  return r === '1h' ? 'Last hour (5-min buckets)' : r === '24h' ? 'Last 24 hours' : 'Last 7 days';
-}
-
-function rangeShort(r: ChartRange) {
-  return r === '1h' ? 'Last hour' : r === '24h' ? 'Last 24h' : 'Last 7d';
 }
 </script>
 
@@ -169,29 +252,51 @@ function rangeShort(r: ChartRange) {
         </StatCard>
       </div>
 
+      <!-- Period, for both columns -->
+      <div
+        role="group"
+        aria-label="Period"
+        class="flex flex-wrap items-center justify-end gap-1 mb-4"
+      >
+        <span class="text-xs text-muted-foreground mr-2">View:</span>
+        <button
+          v-for="preset in DASHBOARD_PRESETS"
+          :key="preset"
+          type="button"
+          :aria-pressed="range === preset"
+          :class="rangeButtonClass(range === preset)"
+          @click="selectRange(preset)"
+        >
+          {{ preset }}
+        </button>
+        <DateRangePicker
+          :model-value="customRange"
+          :min="oldestDate"
+          :max="today"
+          :date-format="settings.dateFormat"
+          @update:model-value="selectCustomRange"
+        >
+          <button
+            type="button"
+            :class="[...rangeButtonClass(range === 'custom'), 'inline-flex items-center gap-1.5']"
+          >
+            <CalendarDays class="w-3.5 h-3.5" />
+            {{ range === 'custom' ? customDescription : 'Custom' }}
+          </button>
+        </DateRangePicker>
+      </div>
+
       <!-- Two-column layout: charts left, activity right -->
       <div class="grid grid-cols-1 xl:grid-cols-[1fr_420px] gap-6">
         <!-- LEFT: Charts -->
         <div class="space-y-6 min-w-0">
-          <!-- Range selector -->
-          <div class="flex items-center justify-end gap-1">
-            <span class="text-xs text-muted-foreground mr-2">View:</span>
-            <button
-              v-for="r in RANGES"
-              :key="r"
-              :class="[
-                'px-3 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer',
-                chartRange === r
-                  ? 'bg-primary text-primary-foreground'
-                  : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
-              ]"
-              @click="selectRange(r)"
-            >
-              {{ r }}
-            </button>
-          </div>
-
+          <Card v-if="chartError">
+            <p class="text-sm text-muted-foreground py-6 text-center">
+              Failed to load this period.
+            </p>
+          </Card>
           <div
+            v-else
             :class="[
               'transition-opacity duration-200',
               chartLoading ? 'opacity-40 pointer-events-none' : '',
@@ -199,11 +304,11 @@ function rangeShort(r: ChartRange) {
           >
             <!-- Activity over time -->
             <Card class="mb-6">
-              <div class="flex items-center justify-between mb-4">
-                <h2 class="text-lg font-semibold">Signing Activity</h2>
-                <span class="text-xs text-muted-foreground">{{
-                  rangeDescription(chartRange)
-                }}</span>
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <h2 class="text-lg font-semibold whitespace-nowrap">Signing Activity</h2>
+                <span class="text-xs text-muted-foreground text-right">
+                  {{ periodDescription }}, {{ UNIT_DESCRIPTIONS[stats.bucketUnit] }}
+                </span>
               </div>
               <div
                 v-if="stats.activityBuckets.every((d) => d.count === 0)"
@@ -217,9 +322,11 @@ function rangeShort(r: ChartRange) {
             <!-- Method + Kind side by side -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card>
-                <div class="flex items-center justify-between mb-4">
-                  <h2 class="text-lg font-semibold">By Method</h2>
-                  <span class="text-xs text-muted-foreground">{{ rangeShort(chartRange) }}</span>
+                <div class="flex items-center justify-between gap-3 mb-4">
+                  <h2 class="text-lg font-semibold whitespace-nowrap">By Method</h2>
+                  <span class="text-xs text-muted-foreground text-right">{{
+                    periodDescription
+                  }}</span>
                 </div>
                 <div
                   v-if="Object.keys(stats.signingByMethod).length === 0"
@@ -231,9 +338,11 @@ function rangeShort(r: ChartRange) {
               </Card>
 
               <Card>
-                <div class="flex items-center justify-between mb-4">
-                  <h2 class="text-lg font-semibold">By Event Kind</h2>
-                  <span class="text-xs text-muted-foreground">{{ rangeShort(chartRange) }}</span>
+                <div class="flex items-center justify-between gap-3 mb-4">
+                  <h2 class="text-lg font-semibold whitespace-nowrap">By Event Kind</h2>
+                  <span class="text-xs text-muted-foreground text-right">{{
+                    periodDescription
+                  }}</span>
                 </div>
                 <div
                   v-if="Object.keys(stats.signingByKind).length === 0"
@@ -249,9 +358,11 @@ function rangeShort(r: ChartRange) {
 
         <!-- RIGHT: Activity feed -->
         <Card class="h-fit">
-          <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-semibold">Recent Activity</h2>
-            <span class="text-xs text-muted-foreground">{{ activityTotal }} total</span>
+          <div class="flex items-center justify-between gap-3 mb-4">
+            <h2 class="text-lg font-semibold whitespace-nowrap">Recent Activity</h2>
+            <span class="text-xs text-muted-foreground text-right">
+              {{ periodDescription }} · {{ activityTotal }} total
+            </span>
           </div>
 
           <!-- Filters -->
@@ -284,7 +395,7 @@ function rangeShort(r: ChartRange) {
               v-if="activityData.length === 0"
               class="text-sm text-muted-foreground py-6 text-center"
             >
-              No activity found
+              No activity in this period
             </div>
             <div v-else class="divide-y divide-border/50">
               <div

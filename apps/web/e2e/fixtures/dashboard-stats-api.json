@@ -27,7 +27,9 @@
     { "label": "Sat", "count": 15 },
     { "label": "Sun", "count": 8 }
   ],
+  "bucketUnit": "day",
   "chartRange": "7d",
+  "oldestActionAt": "2026-01-05T09:12:44.000Z",
   "connectionNames": ["Satsback.com", "Primal", "Coracle"],
   "methods": [
     "connect",
