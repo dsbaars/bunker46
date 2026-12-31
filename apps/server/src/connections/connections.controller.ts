@@ -53,13 +53,14 @@ export class ConnectionsController {
   @Post('nsec-keys')
   async addNsecKey(
     @Req() req: AuthReq,
-    @Body() body: { nsecHex: string; publicKey: string; label?: string },
+    // Untrusted: the service validates the key pair. The body is undefined when none was sent.
+    @Body() body?: { nsecHex?: unknown; publicKey?: unknown; label?: string },
   ) {
     return this.connectionsService.addNsecKey(
       req.user.sub,
-      body.nsecHex,
-      body.publicKey,
-      body.label ?? 'Default Key',
+      body?.nsecHex,
+      body?.publicKey,
+      body?.label ?? 'Default Key',
     );
   }
 
