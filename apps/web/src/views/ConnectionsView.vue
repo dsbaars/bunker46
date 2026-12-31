@@ -2,6 +2,7 @@
 import { ref, watch, onMounted, computed } from 'vue';
 import { useActivityStream } from '@/composables/useActivityStream';
 import { useRouter, useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { Link2, KeyRound, Plug, Lock, Search } from '@lucide/vue';
 import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunker46/shared-types';
 import { api } from '@/lib/api';
@@ -14,6 +15,10 @@ import Badge from '@/components/ui/Badge.vue';
 import Input from '@/components/ui/Input.vue';
 import PermissionPicker from '@/components/PermissionPicker.vue';
 import PubkeyDisplay from '@/components/PubkeyDisplay.vue';
+import { ApiError, errorText } from '@/lib/errors';
+import { statusText } from '@/lib/status';
+
+const { t } = useI18n();
 
 const router = useRouter();
 const route = useRoute();
@@ -229,7 +234,7 @@ async function generateBunkerUri() {
     });
     generatedUri.value = res.uri;
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to generate URI';
+    error.value = errorText(err, 'connections.errors.generate');
   } finally {
     generating.value = false;
   }
@@ -249,7 +254,10 @@ async function importConnection() {
   try {
     const parsed = await api.post<any>('/bunker/parse-uri', { uri: bunkerUri.value.trim() });
     if (parsed.type === 'invalid') {
-      error.value = parsed.error || 'Invalid URI';
+      error.value = errorText(
+        new ApiError(parsed.error ?? '', 400, parsed.code),
+        'connections.errors.invalidUri',
+      );
       return;
     }
 
@@ -261,7 +269,7 @@ async function importConnection() {
     await api.post('/connections', {
       nsecKeyId: selectedKeyId.value,
       clientPubkey,
-      name: connectionName.value || parsed.name || 'Unnamed Connection',
+      name: connectionName.value || parsed.name || t('connections.unnamed'),
       logoUrl: uriPreviewImage.value || parsed.image || undefined,
       relays: parsed.relays || [],
       secret: parsed.secret,
@@ -273,7 +281,7 @@ async function importConnection() {
     connections.value = await api.get<Connection[]>('/connections');
     reset();
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to create connection';
+    error.value = errorText(err, 'connections.errors.create');
   } finally {
     creating.value = false;
   }
@@ -299,83 +307,93 @@ function statusVariant(status: string) {
 
 <template>
   <div>
-    <div class="flex items-center justify-between mb-6">
-      <h1 class="text-2xl font-bold">Connections</h1>
-      <div v-if="mode === 'idle'" class="flex gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <h1 class="text-2xl font-bold">
+        {{ t('connections.title') }}
+      </h1>
+      <div v-if="mode === 'idle'" class="flex flex-wrap gap-2">
         <Button @click="enterMode('generate')">
           <KeyRound class="w-4 h-4 mr-2 shrink-0" />
-          Generate bunker:// URI
+          {{ t('connections.generate') }}
         </Button>
         <Button variant="ghost" @click="enterMode('import')">
           <Link2 class="w-4 h-4 mr-2 shrink-0" />
-          Use Nostrconnect URI
+          {{ t('connections.useNostrconnect') }}
         </Button>
       </div>
-      <Button v-else variant="ghost" @click="reset"> Cancel </Button>
+      <Button v-else variant="ghost" @click="reset">
+        {{ t('common.cancel') }}
+      </Button>
     </div>
 
     <!-- Generate bunker:// URI -->
     <Card v-if="mode === 'generate'" class="mb-6">
-      <h2 class="text-lg font-semibold mb-2">Generate bunker:// URI</h2>
+      <h2 class="text-lg font-semibold mb-2">
+        {{ t('connections.generate') }}
+      </h2>
       <p class="text-sm text-muted-foreground mb-4">
-        Generate a URI and paste it into any NIP-46 compatible app (Primal, Amethyst, etc.) to allow
-        it to use your key for signing.
+        {{ t('connections.generateHelp') }}
       </p>
 
       <div v-if="!generatedUri" class="space-y-4">
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Nsec Key</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('connections.nsecKey') }}</label>
           <select
             v-model="selectedKeyId"
             class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="" disabled>Select a key...</option>
+            <option value="" disabled>
+              {{ t('connections.selectKey') }}
+            </option>
             <option v-for="key in nsecKeys" :key="key.id" :value="key.id">
               {{ key.label }}{{ ui.defaultKeyId === key.id ? ' ★' : '' }}
             </option>
           </select>
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Connection Name (optional)</label>
-          <Input v-model="connectionName" placeholder="e.g. Primal, Coracle..." />
+          <label class="text-sm font-medium mb-1.5 block">{{
+            t('connections.nameOptional')
+          }}</label>
+          <Input v-model="connectionName" :placeholder="t('connections.nameOptionalPlaceholder')" />
         </div>
 
         <!-- Operator-chosen permissions, granted on connect (default-deny). -->
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Permissions</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('common.permissions') }}</label>
           <p class="text-xs text-muted-foreground mb-2">
-            Granted to this connection on connect. Anything the client later needs beyond these is
-            denied and shows up as a request you can approve. connect, ping, get_public_key,
-            switch_relays and logout are always available.
+            {{ t('connections.permissionsHelp') }}
           </p>
 
           <PermissionPicker v-model="grantedPerms" />
         </div>
 
         <p v-if="nsecKeys.length === 0" class="text-sm text-muted-foreground">
-          <router-link to="/keys" class="text-primary hover:underline">
-            Add an nsec key
-          </router-link>
-          first.
+          <i18n-t keypath="connections.addKeyFirst" scope="global">
+            <template #addKey>
+              <router-link to="/keys" class="text-primary hover:underline">{{
+                t('connections.addKey')
+              }}</router-link>
+            </template>
+          </i18n-t>
         </p>
         <p v-if="error" class="text-sm text-destructive">
           {{ error }}
         </p>
         <Button :loading="generating" :disabled="!selectedKeyId" @click="generateBunkerUri">
-          Generate URI
+          {{ t('connections.generateSubmit') }}
         </Button>
       </div>
 
       <div v-else class="space-y-4">
         <div class="p-4 rounded-lg bg-muted/50 border border-border">
           <p class="text-xs text-muted-foreground mb-2">
-            Copy this URI into your Nostr client or scan the QR code:
+            {{ t('connections.copyHelp') }}
           </p>
           <div class="flex flex-col sm:flex-row items-start gap-4">
             <img
               v-if="generatedUriQr"
               :src="generatedUriQr"
-              alt="Bunker URI QR code"
+              :alt="t('connections.qrAlt')"
               class="w-48 h-48 rounded border border-border bg-white shrink-0"
             />
             <div
@@ -385,20 +403,21 @@ function statusVariant(status: string) {
             </div>
           </div>
         </div>
-        <div class="flex gap-3">
+        <div class="flex flex-wrap gap-3">
           <Button @click="copyUri">
-            {{ copied ? 'Copied!' : 'Copy to Clipboard' }}
+            {{ t(copied ? 'connections.copied' : 'connections.copy') }}
           </Button>
-          <Button variant="ghost" @click="generatedUri = ''"> Generate Another </Button>
+          <Button variant="ghost" @click="generatedUri = ''">
+            {{ t('connections.generateAnother') }}
+          </Button>
         </div>
         <p class="text-xs text-muted-foreground">
-          Waiting for client to connect... The connection will appear automatically once the client
-          sends a connect request.
+          {{ t('connections.waiting') }}
           <button
             class="text-primary hover:underline ml-1 cursor-pointer"
             @click="refreshConnections"
           >
-            Refresh
+            {{ t('common.refresh') }}
           </button>
         </p>
       </div>
@@ -406,13 +425,21 @@ function statusVariant(status: string) {
 
     <!-- Use Nostrconnect URI -->
     <Card v-if="mode === 'import'" class="mb-6">
-      <h2 class="text-lg font-semibold mb-2">Use Nostrconnect URI</h2>
+      <h2 class="text-lg font-semibold mb-2">
+        {{ t('connections.useNostrconnect') }}
+      </h2>
       <p class="text-sm text-muted-foreground mb-4">
-        Paste a <code class="text-primary">nostrconnect://</code> URI from a client app.
+        <i18n-t keypath="connections.importHelp" scope="global">
+          <template #scheme>
+            <code class="text-primary">nostrconnect://</code>
+          </template>
+        </i18n-t>
       </p>
       <div class="space-y-4">
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Nostrconnect URI</label>
+          <label class="text-sm font-medium mb-1.5 block">{{
+            t('connections.nostrconnectUri')
+          }}</label>
           <Input v-model="bunkerUri" placeholder="nostrconnect://..." class="font-mono text-sm" />
         </div>
 
@@ -423,50 +450,58 @@ function statusVariant(status: string) {
         >
           <img
             :src="uriPreviewImage"
-            alt="App icon"
+            :alt="t('connections.appIcon')"
             class="w-12 h-12 rounded-lg object-contain bg-white"
             @error="uriPreviewImage = ''"
           />
           <div>
             <p class="text-sm font-medium">
-              {{ connectionName || 'Unknown App' }}
+              {{ connectionName || t('connections.unknownApp') }}
             </p>
-            <p class="text-xs text-muted-foreground">Extracted from URI</p>
+            <p class="text-xs text-muted-foreground">
+              {{ t('connections.extracted') }}
+            </p>
           </div>
         </div>
 
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Nsec Key</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('connections.nsecKey') }}</label>
           <select
             v-model="selectedKeyId"
             class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           >
-            <option value="" disabled>Select a key...</option>
+            <option value="" disabled>
+              {{ t('connections.selectKey') }}
+            </option>
             <option v-for="key in nsecKeys" :key="key.id" :value="key.id">
               {{ key.label }}{{ ui.defaultKeyId === key.id ? ' ★' : '' }}
             </option>
           </select>
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Connection Name</label>
-          <Input v-model="connectionName" placeholder="e.g. My App" />
+          <label class="text-sm font-medium mb-1.5 block">{{ t('connections.name') }}</label>
+          <Input v-model="connectionName" :placeholder="t('connections.namePlaceholder')" />
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Permissions</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('common.permissions') }}</label>
           <p class="text-xs text-muted-foreground mb-2">
             <template v-if="permsEdited">
-              You changed these permissions, so they stay the same when the URI changes.
+              {{ t('connections.permissionsEdited') }}
               <template v-if="appRequestedPerms?.length">
-                The app asks for {{ appRequestedPerms.map(permissionLabel).join(', ') }}.
+                {{
+                  t('connections.appAsksFor', {
+                    permissions: appRequestedPerms.map(permissionLabel).join(', '),
+                  })
+                }}
               </template>
             </template>
             <template v-else-if="appRequestedPerms">
-              The app asks for these permissions. Remove what you do not want to grant.
+              {{ t('connections.appAsksForThese') }}
             </template>
             <template v-else>
-              The app does not ask for specific permissions, so these are the defaults.
+              {{ t('connections.appAsksForNone') }}
             </template>
-            Anything the app needs beyond them is denied and shows up as a request you can approve.
+            {{ t('connections.otherwiseDenied') }}
           </p>
           <PermissionPicker :model-value="grantedPerms" @update:model-value="editPerms" />
         </div>
@@ -478,7 +513,7 @@ function statusVariant(status: string) {
           :disabled="!bunkerUri.trim() || !selectedKeyId"
           @click="importConnection"
         >
-          Create Connection
+          {{ t('connections.create') }}
         </Button>
       </div>
     </Card>
@@ -492,35 +527,52 @@ function statusVariant(status: string) {
         <Search
           class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none"
         />
-        <Input v-model="searchQuery" placeholder="Search by name, key or pubkey…" class="pl-9" />
+        <Input
+          v-model="searchQuery"
+          :placeholder="t('connections.searchPlaceholder')"
+          class="pl-9"
+        />
       </div>
       <select
         v-model="sortBy"
         class="rounded-lg border border-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring shrink-0"
       >
-        <option value="lastUsed">Sort: Last used</option>
-        <option value="created">Sort: Created</option>
-        <option value="name">Sort: Name</option>
+        <option value="lastUsed">
+          {{ t('connections.sort.lastUsed') }}
+        </option>
+        <option value="created">
+          {{ t('connections.sort.created') }}
+        </option>
+        <option value="name">
+          {{ t('connections.sort.name') }}
+        </option>
       </select>
     </div>
 
     <!-- Loading -->
-    <div v-if="loading" class="text-muted-foreground">Loading connections...</div>
+    <div v-if="loading" class="text-muted-foreground">
+      {{ t('connections.loading') }}
+    </div>
 
     <!-- Empty state -->
     <div v-else-if="connections.length === 0 && mode === 'idle'" class="text-center py-12">
       <div class="flex justify-center mb-4">
         <Plug class="w-12 h-12 text-muted-foreground" />
       </div>
-      <p class="text-muted-foreground mb-2">No connections yet</p>
-      <p class="text-sm text-muted-foreground mb-4">
-        Generate a <code class="text-primary">bunker://</code> URI and paste it into a Nostr client
-        to get started.
+      <p class="text-muted-foreground mb-2">
+        {{ t('connections.empty') }}
       </p>
-      <div class="flex gap-3 justify-center">
+      <p class="text-sm text-muted-foreground mb-4">
+        <i18n-t keypath="connections.emptyHelp" scope="global">
+          <template #scheme>
+            <code class="text-primary">bunker://</code>
+          </template>
+        </i18n-t>
+      </p>
+      <div class="flex flex-wrap gap-3 justify-center">
         <Button @click="enterMode('generate')">
           <KeyRound class="w-4 h-4 mr-2 shrink-0" />
-          Generate bunker:// URI
+          {{ t('connections.generate') }}
         </Button>
       </div>
     </div>
@@ -530,7 +582,9 @@ function statusVariant(status: string) {
       v-else-if="connections.length > 0 && filteredAndSortedConnections.length === 0"
       class="text-center py-12"
     >
-      <p class="text-muted-foreground">No connections match your search.</p>
+      <p class="text-muted-foreground">
+        {{ t('connections.noResults') }}
+      </p>
     </div>
 
     <!-- Connection list -->
@@ -561,7 +615,7 @@ function statusVariant(status: string) {
                 {{ conn.name }}
               </h3>
               <Badge :variant="statusVariant(conn.status)">
-                {{ conn.status }}
+                {{ statusText(conn.status) }}
               </Badge>
             </div>
             <p class="text-xs text-muted-foreground mt-1 flex items-center gap-1 truncate">
@@ -573,16 +627,18 @@ function statusVariant(status: string) {
             <div class="flex items-center gap-3 mt-2 text-xs text-muted-foreground flex-wrap">
               <span class="flex items-center gap-1">
                 <Lock class="w-3.5 h-3.5 shrink-0" />
-                {{ grantedCount(conn) }} granted
+                {{ t('connections.granted', grantedCount(conn)) }}
               </span>
               <span
                 v-if="pendingCount(conn) > 0"
                 class="flex items-center gap-1 text-amber-600 dark:text-amber-400 font-medium"
               >
-                {{ pendingCount(conn) }} pending
+                {{ t('connections.pending', pendingCount(conn)) }}
               </span>
-              <span>{{ conn._count.logs }} logs</span>
-              <span v-if="conn.lastActivity"> Last: {{ formatDateTime(conn.lastActivity) }} </span>
+              <span>{{ t('connections.logs', conn._count.logs) }}</span>
+              <span v-if="conn.lastActivity">
+                {{ t('connections.last', { date: formatDateTime(conn.lastActivity) }) }}
+              </span>
             </div>
           </div>
         </div>

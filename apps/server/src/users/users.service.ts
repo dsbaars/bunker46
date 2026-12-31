@@ -9,6 +9,20 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import * as argon2 from 'argon2';
 import { Prisma } from '@/generated/prisma/client.js';
 import type { User } from '@/generated/prisma/client.js';
+import {
+  LanguageSchema,
+  type UpdateUserSettings,
+  type UserSettingsDto,
+} from '@bunker46/shared-types';
+import { withCode } from '../common/with-code.js';
+
+function toSettings(user: User): UserSettingsDto {
+  return {
+    dateFormat: user.dateFormat,
+    timeFormat: user.timeFormat,
+    language: LanguageSchema.nullable().catch(null).parse(user.language),
+  };
+}
 
 @Injectable()
 export class UsersService {
@@ -47,12 +61,15 @@ export class UsersService {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(${UsersService.REGISTRATION_LOCK_KEY})`;
 
         if (!allowWhenUsersExist && (await tx.user.count()) > 0) {
-          throw new ForbiddenException('Registration is disabled');
+          throw withCode(
+            new ForbiddenException('Registration is disabled'),
+            'REGISTRATION_DISABLED',
+          );
         }
 
         const existing = await tx.user.findUnique({ where: { username } });
         if (existing) {
-          throw new ConflictException('Username already taken');
+          throw withCode(new ConflictException('Username already taken'), 'USERNAME_TAKEN');
         }
 
         return tx.user.create({ data: { username, passwordHash } });
@@ -61,7 +78,7 @@ export class UsersService {
       // Lost a same-username race past the findUnique check: the unique index is
       // the final arbiter. Surface the friendly 409 instead of a raw 500.
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
-        throw new ConflictException('Username already taken');
+        throw withCode(new ConflictException('Username already taken'), 'USERNAME_TAKEN');
       }
       throw err;
     }
@@ -97,7 +114,11 @@ export class UsersService {
   ): Promise<void> {
     const user = await this.findById(userId);
     const valid = await argon2.verify(user.passwordHash, currentPassword);
-    if (!valid) throw new UnauthorizedException('Current password is incorrect');
+    if (!valid)
+      throw withCode(
+        new UnauthorizedException('Current password is incorrect'),
+        'CURRENT_PASSWORD_INCORRECT',
+      );
     const passwordHash = await argon2.hash(newPassword);
     // H1: write the new hash AND invalidate every other refresh-token session atomically, so a crash
     // between the two cannot persist the new password while leaving old sessions valid. A leaked or
@@ -133,22 +154,19 @@ export class UsersService {
     });
   }
 
-  async getUserSettings(userId: string): Promise<{ dateFormat: string; timeFormat: string }> {
-    const user = await this.findById(userId);
-    return { dateFormat: user.dateFormat, timeFormat: user.timeFormat };
+  async getUserSettings(userId: string): Promise<UserSettingsDto> {
+    return toSettings(await this.findById(userId));
   }
 
-  async updateUserSettings(
-    userId: string,
-    dto: { dateFormat?: string; timeFormat?: string },
-  ): Promise<{ dateFormat: string; timeFormat: string }> {
+  async updateUserSettings(userId: string, dto: UpdateUserSettings): Promise<UserSettingsDto> {
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
         ...(dto.dateFormat !== undefined && { dateFormat: dto.dateFormat }),
         ...(dto.timeFormat !== undefined && { timeFormat: dto.timeFormat }),
+        ...(dto.language !== undefined && { language: dto.language }),
       },
     });
-    return { dateFormat: user.dateFormat, timeFormat: user.timeFormat };
+    return toSettings(user);
   }
 }

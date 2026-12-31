@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import type { ApiErrorCode } from './api.js';
+
+const errorCode = (code: ApiErrorCode) => ({ code });
 
 function isPrivateIpv4(a: number, b: number, c: number): boolean {
   if (a === 0) return true; // 0.0.0.0/8 ("this host")
@@ -75,7 +78,10 @@ export function isPrivateAddress(address: string): boolean {
 export const SafeRelayUrlSchema = z
   .string()
   .url()
-  .refine((url) => url.startsWith('wss://'), { message: 'Only wss:// relay URLs are allowed' })
+  .refine((url) => url.startsWith('wss://'), {
+    message: 'Only wss:// relay URLs are allowed',
+    params: errorCode('RELAY_URL_NOT_WSS'),
+  })
   .refine(
     (url) => {
       try {
@@ -85,11 +91,21 @@ export const SafeRelayUrlSchema = z
         return false;
       }
     },
-    { message: 'Relay URL must not point to private, localhost, or metadata addresses' },
+    {
+      message: 'Relay URL must not point to private, localhost, or metadata addresses',
+      params: errorCode('RELAY_URL_PRIVATE'),
+    },
   );
 
 /** Array of safe relay URLs for use in API request bodies. */
 export const SafeRelayUrlsSchema = z.array(SafeRelayUrlSchema);
+
+/** Why a relay URL was refused. */
+export function relayUrlErrorCode(error: z.ZodError): ApiErrorCode {
+  const issue = error.issues[0];
+  const code = issue?.code === 'custom' ? (issue.params?.['code'] as ApiErrorCode) : undefined;
+  return code ?? 'RELAY_URL_INVALID';
+}
 
 export type SafeRelayUrl = z.infer<typeof SafeRelayUrlSchema>;
 export type SafeRelayUrls = z.infer<typeof SafeRelayUrlsSchema>;

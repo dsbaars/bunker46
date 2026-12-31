@@ -18,9 +18,12 @@ import {
   SafeRelayUrlSchema,
   SafeRelayUrlsSchema,
   PermissionDescriptorsSchema,
+  relayUrlErrorCode,
+  type ApiErrorCode,
   type PermissionDescriptor,
   type RelayStatusDto,
 } from '@bunker46/shared-types';
+import { withCode } from '../common/with-code.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { BunkerService } from './bunker.service.js';
@@ -59,7 +62,11 @@ export class BunkerController {
     const nostrConnect = this.uriService.parseNostrConnectUri(body.uri);
     if (nostrConnect) return { type: 'nostrconnect', ...nostrConnect };
 
-    return { type: 'invalid', error: 'Unrecognized URI format' };
+    return {
+      type: 'invalid',
+      error: 'Unrecognized URI format',
+      code: 'URI_INVALID' satisfies ApiErrorCode,
+    };
   }
 
   @Post('generate-bunker-uri')
@@ -77,7 +84,8 @@ export class BunkerController {
     let permissions: PermissionDescriptor[] | undefined;
     if (body.permissions !== undefined) {
       const parsed = PermissionDescriptorsSchema.safeParse(body.permissions);
-      if (!parsed.success) throw new BadRequestException('Invalid permissions');
+      if (!parsed.success)
+        throw withCode(new BadRequestException('Invalid permissions'), 'PERMISSIONS_INVALID');
       permissions = parsed.data;
     }
 
@@ -127,8 +135,11 @@ export class BunkerController {
   async setRelays(@Req() req: AuthReq, @Body() body: { relays: string[] }) {
     const parsed = SafeRelayUrlsSchema.safeParse(body.relays ?? []);
     if (!parsed.success) {
-      throw new BadRequestException(
-        parsed.error.flatten().formErrors.join(' ') || 'Invalid relay URLs',
+      throw withCode(
+        new BadRequestException(
+          parsed.error.flatten().formErrors.join(' ') || 'Invalid relay URLs',
+        ),
+        relayUrlErrorCode(parsed.error),
       );
     }
     const relays = [...new Set(parsed.data)];
@@ -163,7 +174,10 @@ export class BunkerController {
   async testRelay(@Req() req: AuthReq, @Body() body: { url: string; nsecKeyId?: string }) {
     const url = SafeRelayUrlSchema.safeParse(body?.url);
     if (!url.success) {
-      throw new BadRequestException(url.error.issues[0]?.message ?? 'Invalid relay URL');
+      throw withCode(
+        new BadRequestException(url.error.issues[0]?.message ?? 'Invalid relay URL'),
+        relayUrlErrorCode(url.error),
+      );
     }
     // Relays that require a login may only admit certain keys, so test as one the user really uses.
     const { nsecKeyId } = body;
@@ -174,7 +188,8 @@ export class BunkerController {
           orderBy: { createdAt: 'asc' },
         })
       : null;
-    if (!key && nsecKeyId !== undefined) throw new NotFoundException('Key not found');
+    if (!key && nsecKeyId !== undefined)
+      throw withCode(new NotFoundException('Key not found'), 'KEY_NOT_FOUND');
     const secretKey = key
       ? hexToBytes(await this.connectionsService.getDecryptedNsec(key.id, req.user.sub))
       : generateSecretKey();

@@ -25,6 +25,7 @@ const mockUser = {
   username: 'testuser',
   passwordHash: 'hash',
   dateFormat: 'MM/DD/YYYY',
+  language: null,
   timeFormat: '12h',
   totpEnabled: false,
   totpSecret: null,

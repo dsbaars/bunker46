@@ -5,8 +5,12 @@ export function toDateString(d: Date): string {
   return `${d.getFullYear()}-${month}-${day}`;
 }
 
-export function formatDate(iso: string, dateFormat: string): string {
+/** With the date format `locale`, the date is written as is usual in `locale`. */
+export function formatDate(iso: string, dateFormat: string, locale: string): string {
   const d = new Date(iso);
+  if (dateFormat === 'locale') {
+    return d.toLocaleDateString(locale, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  }
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -32,6 +36,11 @@ export function formatTime(iso: string, timeFormat: string): string {
   });
 }
 
-export function formatDateTime(iso: string, dateFormat: string, timeFormat: string): string {
-  return `${formatDate(iso, dateFormat)}  ${formatTime(iso, timeFormat)}`;
+export function formatDateTime(
+  iso: string,
+  dateFormat: string,
+  timeFormat: string,
+  locale: string,
+): string {
+  return `${formatDate(iso, dateFormat, locale)}  ${formatTime(iso, timeFormat)}`;
 }

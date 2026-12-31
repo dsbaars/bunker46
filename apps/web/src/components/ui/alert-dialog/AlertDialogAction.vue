@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { AlertDialogAction } from 'reka-ui';
 import { cn } from '@/lib/utils';
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -24,7 +27,7 @@ const props = withDefaults(
         )
       "
     >
-      <slot>Continue</slot>
+      <slot>{{ t('common.continue') }}</slot>
     </button>
   </AlertDialogAction>
 </template>

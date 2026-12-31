@@ -7,6 +7,7 @@ import {
   Inject,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
+import { withCode } from '../common/with-code.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { UsersService } from '../users/users.service.js';
 import { TotpAttempts } from './totp-attempts.js';
@@ -82,10 +83,12 @@ export class AuthService {
     sessionContext?: { ipAddress?: string; userAgent?: string },
   ) {
     const user = await this.usersService.findByUsername(username);
-    if (!user) throw new UnauthorizedException('Invalid credentials');
+    if (!user)
+      throw withCode(new UnauthorizedException('Invalid credentials'), 'INVALID_CREDENTIALS');
 
     const valid = await this.usersService.verifyPassword(user, password);
-    if (!valid) throw new UnauthorizedException('Invalid credentials');
+    if (!valid)
+      throw withCode(new UnauthorizedException('Invalid credentials'), 'INVALID_CREDENTIALS');
 
     if (user.totpEnabled) {
       return {
@@ -117,15 +120,21 @@ export class AuthService {
 
     // No await between the check and the count, so parallel requests cannot get extra guesses.
     if (this.totpAttempts.isBlocked(userId)) {
-      throw new HttpException(
-        'Too many invalid codes. Try again in 15 minutes.',
-        HttpStatus.TOO_MANY_REQUESTS,
+      throw withCode(
+        new HttpException(
+          {
+            statusCode: HttpStatus.TOO_MANY_REQUESTS,
+            message: 'Too many invalid codes. Try again in 15 minutes.',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+        'TOTP_TOO_MANY_ATTEMPTS',
       );
     }
     const valid = this.totpService.verifyToken(user.totpSecret, code);
     if (!valid) {
       this.totpAttempts.recordFailure(userId);
-      throw new UnauthorizedException('Invalid TOTP code');
+      throw withCode(new UnauthorizedException('Invalid TOTP code'), 'TOTP_CODE_INVALID');
     }
     this.totpAttempts.reset(userId);
 

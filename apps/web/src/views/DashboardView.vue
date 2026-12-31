@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   Activity,
   BarChart3,
@@ -17,10 +18,8 @@ import { toDateString } from '@/lib/formatting';
 import { $settings } from '@/stores/settings';
 import { DASHBOARD_PRESETS } from '@bunker46/shared-types';
 import type {
-  ActivityBucketUnit,
   ActivityLogEntry,
   CustomRange,
-  DashboardPreset,
   DashboardRange,
   DashboardStatsDto,
   PaginatedResponse,
@@ -33,20 +32,10 @@ import DateRangePicker from '@/components/ui/DateRangePicker.vue';
 import ActivityLineChart from '@/components/charts/ActivityLineChart.vue';
 import MethodBarChart from '@/components/charts/MethodBarChart.vue';
 import KindDoughnutChart from '@/components/charts/KindDoughnutChart.vue';
+import { statusText } from '@/lib/status';
+import { locale } from '@/i18n';
 
-const PRESET_DESCRIPTIONS: Record<DashboardPreset, string> = {
-  '1h': 'Last hour',
-  '24h': 'Last 24 hours',
-  '7d': 'Last 7 days',
-  '30d': 'Last 30 days',
-};
-const UNIT_DESCRIPTIONS: Record<ActivityBucketUnit, string> = {
-  '5min': 'per 5 minutes',
-  hour: 'per hour',
-  day: 'per day',
-  week: 'per week',
-  month: 'per month',
-};
+const { t } = useI18n();
 
 const stats = ref<DashboardStatsDto | null>(null);
 const loading = ref(true);
@@ -74,7 +63,9 @@ const customDescription = computed(() => {
   return from === to ? formatDay(from) : `${formatDay(from)} – ${formatDay(to)}`;
 });
 const periodDescription = computed(() =>
-  range.value === 'custom' ? customDescription.value : PRESET_DESCRIPTIONS[range.value],
+  range.value === 'custom'
+    ? customDescription.value
+    : t(`dashboard.presetDescriptions.${range.value}`),
 );
 
 function periodParams() {
@@ -106,7 +97,9 @@ async function loadStats() {
   const request = ++statsRequest;
   today.value = toDateString(new Date());
   try {
-    const result = await api.get<DashboardStatsDto>(`/dashboard/stats?${periodParams()}`);
+    const params = periodParams();
+    params.set('locale', locale.value);
+    const result = await api.get<DashboardStatsDto>(`/dashboard/stats?${params}`);
     if (request !== statsRequest) return;
     stats.value = result;
     chartError.value = false;
@@ -206,45 +199,49 @@ function resultBadgeVariant(result: string) {
 
 <template>
   <div>
-    <h1 class="text-2xl font-bold mb-6">Dashboard</h1>
+    <h1 class="text-2xl font-bold mb-6">
+      {{ t('dashboard.title') }}
+    </h1>
 
-    <div v-if="loading" class="text-muted-foreground">Loading statistics...</div>
+    <div v-if="loading" class="text-muted-foreground">
+      {{ t('dashboard.loading') }}
+    </div>
 
     <template v-else-if="stats">
       <!-- Stat cards -->
       <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <StatCard
-          title="Active Sessions"
+          :title="t('dashboard.activeSessions')"
           :value="stats.activeSessions"
-          tooltip="Logged-in sessions that have not expired."
+          :tooltip="t('dashboard.activeSessionsHelp')"
         >
           <template #icon>
             <Activity class="w-5 h-5 text-muted-foreground shrink-0" />
           </template>
         </StatCard>
         <StatCard
-          title="Active Connections"
+          :title="t('dashboard.activeConnections')"
           :value="stats.activeConnections"
-          :description="`${stats.totalConnections} total`"
-          tooltip="NIP-46 clients currently active."
+          :description="t('dashboard.total', stats.totalConnections)"
+          :tooltip="t('dashboard.activeConnectionsHelp')"
         >
           <template #icon>
             <Link2 class="w-5 h-5 text-muted-foreground shrink-0" />
           </template>
         </StatCard>
         <StatCard
-          title="Actions (24h)"
+          :title="t('dashboard.actions24h')"
           :value="stats.signingActions24h"
-          tooltip="Signing actions in the last 24 hours."
+          :tooltip="t('dashboard.actions24hHelp')"
         >
           <template #icon>
             <PenLine class="w-5 h-5 text-muted-foreground shrink-0" />
           </template>
         </StatCard>
         <StatCard
-          title="Actions (7d)"
+          :title="t('dashboard.actions7d')"
           :value="stats.signingActions7d"
-          tooltip="Signing actions today and in the 6 days before."
+          :tooltip="t('dashboard.actions7dHelp')"
         >
           <template #icon>
             <BarChart3 class="w-5 h-5 text-muted-foreground shrink-0" />
@@ -255,10 +252,10 @@ function resultBadgeVariant(result: string) {
       <!-- Period, for both columns -->
       <div
         role="group"
-        aria-label="Period"
+        :aria-label="t('dashboard.period')"
         class="flex flex-wrap items-center justify-end gap-1 mb-4"
       >
-        <span class="text-xs text-muted-foreground mr-2">View:</span>
+        <span class="text-xs text-muted-foreground mr-2">{{ t('dashboard.view') }}</span>
         <button
           v-for="preset in DASHBOARD_PRESETS"
           :key="preset"
@@ -267,7 +264,7 @@ function resultBadgeVariant(result: string) {
           :class="rangeButtonClass(range === preset)"
           @click="selectRange(preset)"
         >
-          {{ preset }}
+          {{ t(`dashboard.presets.${preset}`) }}
         </button>
         <DateRangePicker
           :model-value="customRange"
@@ -281,7 +278,7 @@ function resultBadgeVariant(result: string) {
             :class="[...rangeButtonClass(range === 'custom'), 'inline-flex items-center gap-1.5']"
           >
             <CalendarDays class="w-3.5 h-3.5" />
-            {{ range === 'custom' ? customDescription : 'Custom' }}
+            {{ range === 'custom' ? customDescription : t('dashboard.customPeriod') }}
           </button>
         </DateRangePicker>
       </div>
@@ -292,7 +289,7 @@ function resultBadgeVariant(result: string) {
         <div class="space-y-6 min-w-0">
           <Card v-if="chartError">
             <p class="text-sm text-muted-foreground py-6 text-center">
-              Failed to load this period.
+              {{ t('dashboard.periodLoadFailed') }}
             </p>
           </Card>
           <div
@@ -304,17 +301,19 @@ function resultBadgeVariant(result: string) {
           >
             <!-- Activity over time -->
             <Card class="mb-6">
-              <div class="flex items-center justify-between gap-3 mb-4">
-                <h2 class="text-lg font-semibold whitespace-nowrap">Signing Activity</h2>
+              <div class="flex flex-wrap items-center justify-between gap-x-3 mb-4">
+                <h2 class="text-lg font-semibold whitespace-nowrap">
+                  {{ t('dashboard.signingActivity') }}
+                </h2>
                 <span class="text-xs text-muted-foreground text-right">
-                  {{ periodDescription }}, {{ UNIT_DESCRIPTIONS[stats.bucketUnit] }}
+                  {{ periodDescription }}, {{ t(`dashboard.units.${stats.bucketUnit}`) }}
                 </span>
               </div>
               <div
                 v-if="stats.activityBuckets.every((d) => d.count === 0)"
                 class="text-sm text-muted-foreground py-6 text-center"
               >
-                No signing activity in this period
+                {{ t('dashboard.noSigningActivityInPeriod') }}
               </div>
               <ActivityLineChart v-else :data="stats.activityBuckets" />
             </Card>
@@ -322,8 +321,10 @@ function resultBadgeVariant(result: string) {
             <!-- Method + Kind side by side -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <Card>
-                <div class="flex items-center justify-between gap-3 mb-4">
-                  <h2 class="text-lg font-semibold whitespace-nowrap">By Method</h2>
+                <div class="flex flex-wrap items-center justify-between gap-x-3 mb-4">
+                  <h2 class="text-lg font-semibold whitespace-nowrap">
+                    {{ t('dashboard.byMethod') }}
+                  </h2>
                   <span class="text-xs text-muted-foreground text-right">{{
                     periodDescription
                   }}</span>
@@ -332,14 +333,16 @@ function resultBadgeVariant(result: string) {
                   v-if="Object.keys(stats.signingByMethod).length === 0"
                   class="text-sm text-muted-foreground py-6 text-center"
                 >
-                  No signing activity
+                  {{ t('dashboard.noSigningActivity') }}
                 </div>
                 <MethodBarChart v-else :data="stats.signingByMethod" />
               </Card>
 
               <Card>
-                <div class="flex items-center justify-between gap-3 mb-4">
-                  <h2 class="text-lg font-semibold whitespace-nowrap">By Event Kind</h2>
+                <div class="flex flex-wrap items-center justify-between gap-x-3 mb-4">
+                  <h2 class="text-lg font-semibold whitespace-nowrap">
+                    {{ t('dashboard.byKind') }}
+                  </h2>
                   <span class="text-xs text-muted-foreground text-right">{{
                     periodDescription
                   }}</span>
@@ -348,7 +351,7 @@ function resultBadgeVariant(result: string) {
                   v-if="Object.keys(stats.signingByKind).length === 0"
                   class="text-sm text-muted-foreground py-6 text-center"
                 >
-                  No event signing
+                  {{ t('dashboard.noEventSigning') }}
                 </div>
                 <KindDoughnutChart v-else :data="stats.signingByKind" />
               </Card>
@@ -358,10 +361,12 @@ function resultBadgeVariant(result: string) {
 
         <!-- RIGHT: Activity feed -->
         <Card class="h-fit">
-          <div class="flex items-center justify-between gap-3 mb-4">
-            <h2 class="text-lg font-semibold whitespace-nowrap">Recent Activity</h2>
+          <div class="flex flex-wrap items-center justify-between gap-x-3 mb-4">
+            <h2 class="text-lg font-semibold whitespace-nowrap">
+              {{ t('dashboard.recentActivity') }}
+            </h2>
             <span class="text-xs text-muted-foreground text-right">
-              {{ periodDescription }} · {{ activityTotal }} total
+              {{ periodDescription }} · {{ t('dashboard.total', activityTotal) }}
             </span>
           </div>
 
@@ -372,7 +377,9 @@ function resultBadgeVariant(result: string) {
               class="flex-1 min-w-0 rounded-lg border border-border bg-background px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-ring truncate"
               @change="applyFilters"
             >
-              <option value="">All connections</option>
+              <option value="">
+                {{ t('dashboard.allConnections') }}
+              </option>
               <option v-for="name in stats.connectionNames" :key="name" :value="name">
                 {{ name }}
               </option>
@@ -382,7 +389,9 @@ function resultBadgeVariant(result: string) {
               class="flex-1 min-w-0 rounded-lg border border-border bg-background px-2 py-1.5 text-xs font-mono focus:outline-none focus:ring-2 focus:ring-ring truncate"
               @change="applyFilters"
             >
-              <option value="">All methods</option>
+              <option value="">
+                {{ t('dashboard.allMethods') }}
+              </option>
               <option v-for="m in stats.methods" :key="m" :value="m">
                 {{ m }}
               </option>
@@ -395,7 +404,7 @@ function resultBadgeVariant(result: string) {
               v-if="activityData.length === 0"
               class="text-sm text-muted-foreground py-6 text-center"
             >
-              No activity in this period
+              {{ t('dashboard.noActivityInPeriod') }}
             </div>
             <div v-else class="divide-y divide-border/50">
               <div
@@ -406,7 +415,7 @@ function resultBadgeVariant(result: string) {
                 <div class="min-w-0">
                   <div class="flex items-center gap-2 flex-wrap">
                     <Badge :variant="resultBadgeVariant(item.result)" class="text-[10px]">
-                      {{ item.result }}
+                      {{ statusText(item.result) }}
                     </Badge>
                     <span class="text-xs font-mono truncate">
                       {{ item.method }}{{ item.eventKind != null ? `:${item.eventKind}` : '' }}
@@ -429,7 +438,7 @@ function resultBadgeVariant(result: string) {
             class="flex items-center justify-between mt-4 pt-3 border-t border-border"
           >
             <span class="text-xs text-muted-foreground">
-              Page {{ activityPage }} of {{ activityTotalPages }}
+              {{ t('dashboard.page', { page: activityPage, pages: activityTotalPages }) }}
             </span>
             <div class="flex gap-1">
               <Button variant="outline" size="sm" :disabled="activityPage <= 1" @click="prevPage">
@@ -450,7 +459,9 @@ function resultBadgeVariant(result: string) {
     </template>
 
     <Card v-else>
-      <p class="text-muted-foreground">Failed to load dashboard statistics.</p>
+      <p class="text-muted-foreground">
+        {{ t('dashboard.loadFailed') }}
+      </p>
     </Card>
   </div>
 </template>

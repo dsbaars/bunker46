@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { PermissionDescriptor } from '@bunker46/shared-types';
-import { GATED_METHODS, permissionLabel } from '@/lib/permissions';
+import { GATED_METHODS, permissionId, permissionLabel } from '@/lib/permissions';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
+
+const { t } = useI18n();
 
 type Method = PermissionDescriptor['method'];
 
@@ -21,7 +24,7 @@ function toggleMethod(method: Method) {
 }
 
 function remove(perm: PermissionDescriptor) {
-  permissions.value = permissions.value.filter((p) => permissionLabel(p) !== permissionLabel(perm));
+  permissions.value = permissions.value.filter((p) => permissionId(p) !== permissionId(perm));
 }
 
 // Grant every gated method for all kinds, or clear the whole selection.
@@ -45,7 +48,7 @@ function addKind() {
   <div v-if="permissions.length" class="flex flex-wrap gap-2 mb-3">
     <span
       v-for="perm in permissions"
-      :key="permissionLabel(perm)"
+      :key="permissionId(perm)"
       data-testid="picked-permission"
       class="inline-flex items-center gap-1 text-xs font-mono px-2 py-1 rounded bg-primary/10 text-primary"
     >
@@ -53,7 +56,7 @@ function addKind() {
       <button
         type="button"
         class="hover:text-destructive cursor-pointer"
-        title="Remove"
+        :title="t('common.remove')"
         @click="remove(perm)"
       >
         ×
@@ -61,20 +64,20 @@ function addKind() {
     </span>
   </div>
   <p v-else class="text-xs text-muted-foreground mb-3">
-    No permissions selected — the connection starts able to do nothing until you grant some.
+    {{ t('permissions.none') }}
   </p>
 
   <div class="rounded-lg border border-border divide-y divide-border/50">
     <!-- Master toggle: grant every gated method (all kinds) at once, or clear all. -->
     <div class="flex items-center justify-between px-3 py-2 bg-muted/30">
-      <span class="text-sm font-medium">All permissions</span>
+      <span class="text-sm font-medium">{{ t('permissions.all') }}</span>
       <button
         type="button"
         :class="[
           'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
           allMethodsAllKinds ? 'bg-primary' : 'bg-muted',
         ]"
-        :title="allMethodsAllKinds ? 'Clear all' : 'Grant all (all kinds)'"
+        :title="allMethodsAllKinds ? t('permissions.clearAll') : t('permissions.grantAll')"
         @click="toggleAll"
       >
         <span
@@ -92,9 +95,9 @@ function addKind() {
     >
       <span class="text-sm font-mono">
         {{ method }}
-        <span v-if="method === 'sign_event'" class="text-xs text-muted-foreground ml-1"
-          >all kinds</span
-        >
+        <span v-if="method === 'sign_event'" class="text-xs text-muted-foreground ml-1">{{
+          t('permissions.allKinds')
+        }}</span>
       </span>
       <button
         type="button"
@@ -102,7 +105,9 @@ function addKind() {
           'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
           isAllKinds(method) ? 'bg-primary' : 'bg-muted',
         ]"
-        :title="isAllKinds(method) ? 'Remove (all kinds)' : 'Allow all kinds'"
+        :title="
+          isAllKinds(method) ? t('permissions.removeAllKinds') : t('permissions.allowAllKinds')
+        "
         @click="toggleMethod(method)"
       >
         <span
@@ -120,10 +125,12 @@ function addKind() {
       v-model="newKind"
       type="number"
       min="0"
-      placeholder="sign_event kind, e.g. 30078"
+      :placeholder="t('permissions.kindPlaceholder')"
       class="flex-1 font-mono text-sm"
       @keyup.enter="addKind"
     />
-    <Button variant="ghost" :disabled="!newKind" @click="addKind"> Add kind </Button>
+    <Button variant="ghost" :disabled="!newKind" @click="addKind">
+      {{ t('common.addKind') }}
+    </Button>
   </div>
 </template>

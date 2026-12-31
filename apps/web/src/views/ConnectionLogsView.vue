@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { api } from '@/lib/api';
 import { useFormatting } from '@/composables/useFormatting';
 import Card from '@/components/ui/Card.vue';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
+import { statusText } from '@/lib/status';
+
+const { t } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -62,17 +66,21 @@ function resultVariant(result: string) {
         class="text-muted-foreground hover:text-foreground cursor-pointer"
         @click="router.push(`/connections/${route.params.id}`)"
       >
-        ← Back to Connection
+        {{ t('connectionLogs.back') }}
       </button>
     </div>
 
-    <h1 class="text-2xl font-bold mb-6">Signing Logs</h1>
+    <h1 class="text-2xl font-bold mb-6">
+      {{ t('connectionLogs.title') }}
+    </h1>
 
     <Card>
-      <div v-if="loading" class="text-muted-foreground">Loading logs...</div>
+      <div v-if="loading" class="text-muted-foreground">
+        {{ t('connectionLogs.loading') }}
+      </div>
 
       <div v-else-if="logs.length === 0" class="text-center py-8 text-muted-foreground">
-        No logs yet. Enable logging on this connection to start recording.
+        {{ t('connectionLogs.empty') }}
       </div>
 
       <div v-else>
@@ -80,11 +88,21 @@ function resultVariant(result: string) {
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b border-border text-muted-foreground">
-                <th class="text-left py-2 pr-4">Method</th>
-                <th class="text-left py-2 pr-4">Kind</th>
-                <th class="text-left py-2 pr-4">Result</th>
-                <th class="text-left py-2 pr-4">Duration</th>
-                <th class="text-left py-2">Time</th>
+                <th class="text-left py-2 pr-4">
+                  {{ t('connectionLogs.method') }}
+                </th>
+                <th class="text-left py-2 pr-4">
+                  {{ t('connectionLogs.kind') }}
+                </th>
+                <th class="text-left py-2 pr-4">
+                  {{ t('connectionLogs.result') }}
+                </th>
+                <th class="text-left py-2 pr-4">
+                  {{ t('connectionLogs.duration') }}
+                </th>
+                <th class="text-left py-2">
+                  {{ t('connectionLogs.time') }}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -97,7 +115,7 @@ function resultVariant(result: string) {
                 </td>
                 <td class="py-2.5 pr-4">
                   <Badge :variant="resultVariant(log.result)">
-                    {{ log.result }}
+                    {{ statusText(log.result) }}
                   </Badge>
                 </td>
                 <td class="py-2.5 pr-4 text-muted-foreground">{{ log.durationMs }}ms</td>
@@ -110,7 +128,7 @@ function resultVariant(result: string) {
         </div>
 
         <div class="flex items-center justify-between mt-4 pt-4 border-t border-border">
-          <span class="text-sm text-muted-foreground">{{ total }} total logs</span>
+          <span class="text-sm text-muted-foreground">{{ t('connectionLogs.total', total) }}</span>
           <div class="flex gap-2">
             <Button
               variant="outline"
@@ -121,7 +139,7 @@ function resultVariant(result: string) {
                 loadLogs();
               "
             >
-              Previous
+              {{ t('connectionLogs.previous') }}
             </Button>
             <Button
               variant="outline"
@@ -132,7 +150,7 @@ function resultVariant(result: string) {
                 loadLogs();
               "
             >
-              Next
+              {{ t('connectionLogs.next') }}
             </Button>
           </div>
         </div>

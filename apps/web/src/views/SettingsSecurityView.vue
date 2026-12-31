@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
@@ -10,6 +11,9 @@ import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Input from '@/components/ui/Input.vue';
 import Badge from '@/components/ui/Badge.vue';
+import { ApiError, errorText } from '@/lib/errors';
+
+const { t } = useI18n();
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -32,6 +36,7 @@ interface Passkey {
 }
 const passkeys = ref<Passkey[]>([]);
 const passkeyStatus = ref('');
+const passkeyRegistered = ref(false);
 const passkeyLoading = ref(false);
 
 // Change password state
@@ -77,7 +82,7 @@ async function initTotpSetup() {
   try {
     totpSetup.value = await api.post('/auth/totp/setup');
   } catch (err) {
-    totpError.value = err instanceof Error ? err.message : 'Failed to start TOTP setup';
+    totpError.value = errorText(err, 'security.totp.errors.setUp');
   }
 }
 
@@ -89,6 +94,7 @@ async function confirmTotp() {
     const res = await api.post<{
       success: boolean;
       message?: string;
+      code?: string;
       requireReauth?: boolean;
     }>('/auth/totp/enable', {
       secret: totpSetup.value.secret,
@@ -103,13 +109,16 @@ async function confirmTotp() {
         return;
       }
       totpEnabled.value = true;
-      totpSuccess.value = 'Two-factor authentication has been enabled.';
+      totpSuccess.value = t('security.totp.enabled');
       if (auth.user) auth.setUser({ ...auth.user, totpEnabled: true });
     } else {
-      totpError.value = res.message || 'Invalid code';
+      totpError.value = errorText(
+        new ApiError(res.message ?? '', 400, res.code),
+        'totpVerify.errors.invalidCode',
+      );
     }
   } catch (err) {
-    totpError.value = err instanceof Error ? err.message : 'Failed to enable TOTP';
+    totpError.value = errorText(err, 'security.totp.errors.enable');
   } finally {
     totpLoading.value = false;
   }
@@ -122,10 +131,10 @@ async function disableTotp() {
   try {
     await api.delete('/auth/totp');
     totpEnabled.value = false;
-    totpSuccess.value = 'Two-factor authentication has been disabled.';
+    totpSuccess.value = t('security.totp.disabled');
     if (auth.user) auth.setUser({ ...auth.user, totpEnabled: false });
   } catch (err) {
-    totpError.value = err instanceof Error ? err.message : 'Failed to disable TOTP';
+    totpError.value = errorText(err, 'security.totp.errors.disable');
   } finally {
     totpLoading.value = false;
   }
@@ -140,30 +149,34 @@ function cancelTotpSetup() {
 // Passkeys
 async function registerPasskey() {
   passkeyStatus.value = '';
+  passkeyRegistered.value = false;
   passkeyLoading.value = true;
   try {
     const options = await api.get<any>('/auth/passkey/register/options');
     const attResp = await startRegistration({ optionsJSON: options });
     const result = await api.post<{ verified: boolean }>('/auth/passkey/register/verify', attResp);
     if (result.verified) {
-      passkeyStatus.value = 'Passkey registered successfully!';
+      passkeyRegistered.value = true;
+      passkeyStatus.value = t('security.passkeys.registered');
       await loadPasskeys();
     } else {
-      passkeyStatus.value = 'Verification failed';
+      passkeyStatus.value = t('security.passkeys.errors.verification');
     }
   } catch (err) {
-    passkeyStatus.value = err instanceof Error ? err.message : 'Failed to register passkey';
+    passkeyStatus.value = errorText(err, 'security.passkeys.errors.register');
   } finally {
     passkeyLoading.value = false;
   }
 }
 
 async function deletePasskey(id: string) {
+  passkeyStatus.value = '';
+  passkeyRegistered.value = false;
   try {
     await api.delete(`/auth/passkey/${id}`);
     await loadPasskeys();
   } catch (err) {
-    passkeyStatus.value = err instanceof Error ? err.message : 'Failed to delete passkey';
+    passkeyStatus.value = errorText(err, 'security.passkeys.errors.delete');
   }
 }
 
@@ -174,7 +187,7 @@ async function loadSessions() {
   try {
     sessions.value = await api.get<SessionItem[]>('/auth/sessions');
   } catch (err) {
-    sessionsError.value = err instanceof Error ? err.message : 'Failed to load sessions';
+    sessionsError.value = errorText(err, 'security.sessions.errors.load');
   } finally {
     sessionsLoading.value = false;
   }
@@ -184,14 +197,14 @@ function sessionLabel(session: SessionItem) {
   if (session.userAgent) {
     // Simple heuristic: try to show browser/device
     const ua = session.userAgent;
-    if (ua.includes('Mobile')) return 'Mobile device';
+    if (ua.includes('Mobile')) return t('security.sessions.mobile');
     if (ua.includes('Chrome')) return 'Chrome';
     if (ua.includes('Firefox')) return 'Firefox';
     if (ua.includes('Safari') && !ua.includes('Chrome')) return 'Safari';
     if (ua.includes('Edge')) return 'Edge';
-    return 'Other browser';
+    return t('security.sessions.otherBrowser');
   }
-  return 'Unknown device';
+  return t('security.sessions.unknown');
 }
 
 async function revokeSession(session: SessionItem) {
@@ -206,7 +219,7 @@ async function revokeSession(session: SessionItem) {
     }
     await loadSessions();
   } catch (err) {
-    sessionsError.value = err instanceof Error ? err.message : 'Failed to revoke session';
+    sessionsError.value = errorText(err, 'security.sessions.errors.revoke');
   }
 }
 
@@ -223,7 +236,7 @@ async function revokeAllOtherSessions() {
       router.push('/login');
     }
   } catch (err) {
-    sessionsError.value = err instanceof Error ? err.message : 'Failed to revoke sessions';
+    sessionsError.value = errorText(err, 'security.sessions.errors.revokeOthers');
   } finally {
     revokeOthersLoading.value = false;
   }
@@ -236,11 +249,11 @@ async function handleChangePassword() {
   passwordError.value = '';
   passwordSuccess.value = '';
   if (newPassword.value !== confirmNewPassword.value) {
-    passwordError.value = 'New passwords do not match';
+    passwordError.value = t('security.password.errors.mismatch');
     return;
   }
   if (newPassword.value.length < 8) {
-    passwordError.value = 'Password must be at least 8 characters';
+    passwordError.value = t('security.password.errors.tooShort');
     return;
   }
   passwordLoading.value = true;
@@ -249,12 +262,12 @@ async function handleChangePassword() {
       currentPassword: currentPassword.value,
       newPassword: newPassword.value,
     });
-    passwordSuccess.value = 'Password changed successfully.';
+    passwordSuccess.value = t('security.password.changed');
     currentPassword.value = '';
     newPassword.value = '';
     confirmNewPassword.value = '';
   } catch (err) {
-    passwordError.value = err instanceof Error ? err.message : 'Failed to change password';
+    passwordError.value = errorText(err, 'security.password.errors.change');
   } finally {
     passwordLoading.value = false;
   }
@@ -263,21 +276,25 @@ async function handleChangePassword() {
 
 <template>
   <div>
-    <h1 class="text-2xl font-bold mb-6">Security Settings</h1>
+    <h1 class="text-2xl font-bold mb-6">
+      {{ t('security.title') }}
+    </h1>
 
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:gap-8">
       <div class="space-y-6 max-w-lg">
         <!-- TOTP -->
         <Card>
           <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-semibold">Two-Factor Authentication</h2>
+            <h2 class="text-lg font-semibold">
+              {{ t('security.totp.title') }}
+            </h2>
             <Badge :variant="totpEnabled ? 'default' : 'secondary'">
-              {{ totpEnabled ? 'Enabled' : 'Disabled' }}
+              {{ t(totpEnabled ? 'common.enabled' : 'common.disabled') }}
             </Badge>
           </div>
 
           <p class="text-sm text-muted-foreground mb-4">
-            Use an authenticator app to generate time-based one-time passwords.
+            {{ t('security.totp.help') }}
           </p>
 
           <div v-if="totpSuccess" class="text-sm text-green-600 dark:text-green-400 mb-4">
@@ -287,10 +304,14 @@ async function handleChangePassword() {
           <!-- Setup flow -->
           <div v-if="totpSetup">
             <p class="text-sm text-muted-foreground mb-3">
-              Scan this QR code with your authenticator app, then enter the 6-digit code to confirm.
+              {{ t('security.totp.scan') }}
             </p>
             <div class="flex justify-center mb-4">
-              <img :src="totpSetup.qrCodeDataUrl" alt="TOTP QR Code" class="rounded-lg" />
+              <img
+                :src="totpSetup.qrCodeDataUrl"
+                :alt="t('security.totp.qrAlt')"
+                class="rounded-lg"
+              />
             </div>
             <p class="text-xs text-muted-foreground text-center mb-4 font-mono break-all">
               {{ totpSetup.secret }}
@@ -298,13 +319,17 @@ async function handleChangePassword() {
             <div class="flex gap-3 mb-2">
               <Input
                 v-model="totpCode"
-                placeholder="Enter 6-digit code"
+                :placeholder="t('security.totp.codePlaceholder')"
                 class="flex-1"
                 maxlength="6"
               />
-              <Button :loading="totpLoading" @click="confirmTotp"> Verify </Button>
+              <Button :loading="totpLoading" @click="confirmTotp">
+                {{ t('common.verify') }}
+              </Button>
             </div>
-            <Button variant="ghost" size="sm" @click="cancelTotpSetup"> Cancel </Button>
+            <Button variant="ghost" size="sm" @click="cancelTotpSetup">
+              {{ t('common.cancel') }}
+            </Button>
             <p v-if="totpError" class="text-sm text-destructive mt-2">
               {{ totpError }}
             </p>
@@ -313,13 +338,15 @@ async function handleChangePassword() {
           <!-- Enabled state -->
           <div v-else-if="totpEnabled" class="flex gap-3">
             <Button variant="destructive" :loading="totpLoading" @click="disableTotp">
-              Disable TOTP
+              {{ t('security.totp.disable') }}
             </Button>
           </div>
 
           <!-- Disabled state -->
           <div v-else>
-            <Button @click="initTotpSetup"> Set Up TOTP </Button>
+            <Button @click="initTotpSetup">
+              {{ t('security.totp.setUp') }}
+            </Button>
             <p v-if="totpError" class="text-sm text-destructive mt-2">
               {{ totpError }}
             </p>
@@ -328,10 +355,11 @@ async function handleChangePassword() {
 
         <!-- Passkeys -->
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Passkeys</h2>
+          <h2 class="text-lg font-semibold mb-4">
+            {{ t('security.passkeys.title') }}
+          </h2>
           <p class="text-sm text-muted-foreground mb-4">
-            Register a hardware security key or biometric authenticator to sign in without a
-            password.
+            {{ t('security.passkeys.help') }}
           </p>
 
           <div v-if="passkeys.length > 0" class="space-y-2 mb-4">
@@ -344,7 +372,9 @@ async function handleChangePassword() {
                 <p class="text-sm font-medium">
                   {{ pk.name }}
                 </p>
-                <p class="text-xs text-muted-foreground">Added {{ formatDate(pk.createdAt) }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ t('security.passkeys.added', { date: formatDate(pk.createdAt) }) }}
+                </p>
               </div>
               <Button
                 variant="ghost"
@@ -352,20 +382,18 @@ async function handleChangePassword() {
                 class="text-destructive hover:text-destructive hover:bg-destructive/10"
                 @click="deletePasskey(pk.id)"
               >
-                Remove
+                {{ t('common.remove') }}
               </Button>
             </div>
           </div>
 
-          <Button :loading="passkeyLoading" @click="registerPasskey"> Register Passkey </Button>
+          <Button :loading="passkeyLoading" @click="registerPasskey">
+            {{ t('security.passkeys.register') }}
+          </Button>
           <p
             v-if="passkeyStatus"
             class="text-sm mt-2"
-            :class="
-              passkeyStatus.includes('success')
-                ? 'text-green-600 dark:text-green-400'
-                : 'text-destructive'
-            "
+            :class="passkeyRegistered ? 'text-green-600 dark:text-green-400' : 'text-destructive'"
           >
             {{ passkeyStatus }}
           </p>
@@ -373,7 +401,9 @@ async function handleChangePassword() {
 
         <!-- Change Password -->
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Change Password</h2>
+          <h2 class="text-lg font-semibold mb-4">
+            {{ t('security.password.title') }}
+          </h2>
 
           <div v-if="passwordSuccess" class="text-sm text-green-600 dark:text-green-400 mb-4">
             {{ passwordSuccess }}
@@ -381,36 +411,44 @@ async function handleChangePassword() {
 
           <form class="space-y-4" @submit.prevent="handleChangePassword">
             <div>
-              <label class="text-sm font-medium mb-1.5 block">Current Password</label>
+              <label class="text-sm font-medium mb-1.5 block">{{
+                t('security.password.current')
+              }}</label>
               <Input
                 v-model="currentPassword"
                 type="password"
-                placeholder="Enter current password"
+                :placeholder="t('security.password.currentPlaceholder')"
                 autocomplete="current-password"
               />
             </div>
             <div>
-              <label class="text-sm font-medium mb-1.5 block">New Password</label>
+              <label class="text-sm font-medium mb-1.5 block">{{
+                t('security.password.new')
+              }}</label>
               <Input
                 v-model="newPassword"
                 type="password"
-                placeholder="At least 8 characters"
+                :placeholder="t('security.password.newPlaceholder')"
                 autocomplete="new-password"
               />
             </div>
             <div>
-              <label class="text-sm font-medium mb-1.5 block">Confirm New Password</label>
+              <label class="text-sm font-medium mb-1.5 block">{{
+                t('security.password.confirm')
+              }}</label>
               <Input
                 v-model="confirmNewPassword"
                 type="password"
-                placeholder="Repeat new password"
+                :placeholder="t('security.password.confirmPlaceholder')"
                 autocomplete="new-password"
               />
             </div>
             <p v-if="passwordError" class="text-sm text-destructive">
               {{ passwordError }}
             </p>
-            <Button :loading="passwordLoading" class="w-full"> Update Password </Button>
+            <Button :loading="passwordLoading" class="w-full">
+              {{ t('security.password.submit') }}
+            </Button>
           </form>
         </Card>
       </div>
@@ -418,19 +456,22 @@ async function handleChangePassword() {
       <!-- Session manager (second column on large screens) -->
       <div class="lg:max-w-md">
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Active Sessions</h2>
+          <h2 class="text-lg font-semibold mb-4">
+            {{ t('security.sessions.title') }}
+          </h2>
           <p class="text-sm text-muted-foreground mb-4">
-            Devices or browsers where you are logged in. Revoke any session to log it out. Your
-            current session is marked.
+            {{ t('security.sessions.help') }}
           </p>
 
           <p v-if="sessionsError" class="text-sm text-destructive mb-4">
             {{ sessionsError }}
           </p>
 
-          <div v-if="sessionsLoading" class="text-sm text-muted-foreground">Loading…</div>
+          <div v-if="sessionsLoading" class="text-sm text-muted-foreground">
+            {{ t('settings.loading') }}
+          </div>
           <div v-else-if="sessions.length === 0" class="text-sm text-muted-foreground">
-            No sessions found.
+            {{ t('security.sessions.empty') }}
           </div>
           <div v-else class="space-y-3 mb-4">
             <div
@@ -442,7 +483,7 @@ async function handleChangePassword() {
                 <p class="text-sm font-medium flex items-center gap-2">
                   {{ sessionLabel(session) }}
                   <Badge v-if="session.current" variant="secondary" class="shrink-0">
-                    This device
+                    {{ t('security.sessions.current') }}
                   </Badge>
                 </p>
                 <p class="text-xs text-muted-foreground mt-0.5">
@@ -456,7 +497,7 @@ async function handleChangePassword() {
                 class="text-destructive hover:text-destructive hover:bg-destructive/10 shrink-0"
                 @click="revokeSession(session)"
               >
-                Revoke
+                {{ t('common.revoke') }}
               </Button>
             </div>
           </div>
@@ -468,7 +509,7 @@ async function handleChangePassword() {
             class="w-full"
             @click="revokeAllOtherSessions"
           >
-            Log out all other sessions
+            {{ t('security.sessions.revokeOthers') }}
           </Button>
         </Card>
       </div>

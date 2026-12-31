@@ -17,9 +17,10 @@ export class StatsService {
     userId: string,
     request: PeriodRequest = { range: '7d' },
     tz?: string,
+    locale?: string,
   ): Promise<DashboardStatsDto> {
     const now = new Date();
-    const period = resolvePeriod(request, now, tz);
+    const period = resolvePeriod(request, now, tz, locale);
     const createdAt = createdAtFilter(period);
     const twentyFourHoursAgo = resolvePeriod({ range: '24h' }, now, tz).start;
     // The same days as the 7d charts, so that the totals agree.

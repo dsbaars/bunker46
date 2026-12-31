@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, type Component } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useStore } from '@nanostores/vue';
 import {
   LayoutDashboard,
@@ -16,6 +17,10 @@ import { useAuthStore } from '@/stores/auth';
 import { useUiStore, $ui } from '@/stores/ui';
 import { useSettingsStore } from '@/stores/settings';
 import Button from '@/components/ui/Button.vue';
+import { language, type MessageKey } from '@/i18n';
+import LanguageSelect from '@/components/LanguageSelect.vue';
+
+const { t } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -34,13 +39,13 @@ const showLayout = computed(() => {
   return !guestRoutes.includes(route.name as string);
 });
 
-const navItems = [
-  { name: 'Dashboard', path: '/dashboard', icon: LayoutDashboard },
-  { name: 'Keys', path: '/keys', icon: Key },
-  { name: 'Connections', path: '/connections', icon: Link2 },
-  { name: 'Relays', path: '/settings/relays', icon: Radio },
-  { name: 'Security', path: '/settings/security', icon: Shield },
-  { name: 'Settings', path: '/settings/general', icon: SlidersHorizontal },
+const navItems: Array<{ name: MessageKey; path: string; icon: Component }> = [
+  { name: 'layout.nav.dashboard', path: '/dashboard', icon: LayoutDashboard },
+  { name: 'layout.nav.keys', path: '/keys', icon: Key },
+  { name: 'layout.nav.connections', path: '/connections', icon: Link2 },
+  { name: 'layout.nav.relays', path: '/settings/relays', icon: Radio },
+  { name: 'layout.nav.security', path: '/settings/security', icon: Shield },
+  { name: 'layout.nav.settings', path: '/settings/general', icon: SlidersHorizontal },
 ];
 
 async function handleLogout() {
@@ -53,8 +58,16 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div v-if="!showLayout" class="min-h-screen flex items-center justify-center bg-background">
+  <div
+    v-if="!showLayout"
+    class="min-h-screen flex flex-col items-center justify-center bg-background"
+  >
     <slot />
+    <LanguageSelect
+      :model-value="language"
+      class="mt-6"
+      @update:model-value="ui.setLanguage($event)"
+    />
   </div>
 
   <div v-else class="min-h-screen flex bg-background">
@@ -74,7 +87,7 @@ async function handleLogout() {
           v-if="!uiState.sidebarCollapsed"
           type="button"
           class="ml-auto hidden lg:flex p-2 rounded-lg text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer shrink-0"
-          title="Collapse sidebar"
+          :title="t('layout.collapseSidebar')"
           @click="ui.toggleSidebar()"
         >
           <PanelLeft class="w-5 h-5" />
@@ -95,7 +108,7 @@ async function handleLogout() {
           @click="mobileMenuOpen = false"
         >
           <component :is="item.icon" class="w-5 h-5 shrink-0" />
-          <span v-if="!uiState.sidebarCollapsed">{{ item.name }}</span>
+          <span v-if="!uiState.sidebarCollapsed">{{ t(item.name) }}</span>
         </router-link>
       </nav>
 
@@ -106,7 +119,7 @@ async function handleLogout() {
         <button
           type="button"
           class="flex items-center justify-center w-full p-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors cursor-pointer"
-          title="Expand sidebar"
+          :title="t('layout.expandSidebar')"
           @click="ui.toggleSidebar()"
         >
           <PanelLeft class="w-5 h-5" />
@@ -140,7 +153,9 @@ async function handleLogout() {
           <span v-if="auth.user" class="text-sm text-muted-foreground hidden sm:block">
             {{ auth.user.username }}
           </span>
-          <Button variant="ghost" size="sm" @click="handleLogout"> Logout </Button>
+          <Button variant="ghost" size="sm" @click="handleLogout">
+            {{ t('layout.logout') }}
+          </Button>
         </div>
       </header>
 

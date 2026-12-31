@@ -5,7 +5,7 @@ import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { LoggingService } from './logging.service.js';
 import { StatsService } from './stats.service.js';
 import { resolvePeriod, type PeriodRequest } from './dashboard-period.js';
-import { CustomRangeSchema, DASHBOARD_PRESETS } from '@bunker46/shared-types';
+import { CustomRangeSchema, DASHBOARD_PRESETS, supportedLocale } from '@bunker46/shared-types';
 import type { FastifyRequest } from 'fastify';
 
 type AuthReq = FastifyRequest & { user: { sub: string } };
@@ -54,11 +54,14 @@ export class LoggingController {
     @Query('tz') tz?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    /** Language and region of the chart labels, such as `de-AT`. */
+    @Query('locale') locale?: string,
   ) {
     return this.statsService.getDashboardStats(
       req.user.sub,
       parsePeriodRequest(range, from, to),
       tz,
+      supportedLocale(locale),
     );
   }
 

@@ -22,6 +22,7 @@ const mockUser: User = {
   username: 'testuser',
   passwordHash: 'hash',
   dateFormat: 'MM/DD/YYYY',
+  language: null,
   timeFormat: '12h',
   totpEnabled: false,
   totpSecret: null,
@@ -214,29 +215,36 @@ describe('UsersService', () => {
   });
 
   describe('getUserSettings', () => {
-    it('should return date and time format', async () => {
+    it('should return date format, time format and language', async () => {
       vi.mocked(prisma.user!.findUnique!).mockResolvedValue(mockUser);
       const result = await usersService.getUserSettings('user-1');
-      expect(result).toEqual({ dateFormat: 'MM/DD/YYYY', timeFormat: '12h' });
+      expect(result).toEqual({ dateFormat: 'MM/DD/YYYY', timeFormat: '12h', language: null });
+    });
+
+    it('should treat a language that is no longer supported as not chosen', async () => {
+      vi.mocked(prisma.user!.findUnique!).mockResolvedValue({ ...mockUser, language: 'tlh' });
+      expect((await usersService.getUserSettings('user-1')).language).toBeNull();
     });
   });
 
   describe('updateUserSettings', () => {
-    it('should update dateFormat and timeFormat', async () => {
+    it('should update dateFormat, timeFormat and language', async () => {
       vi.mocked(prisma.user!.update!).mockResolvedValue({
         ...mockUser,
         dateFormat: 'DD/MM/YYYY',
         timeFormat: '24h',
+        language: 'nl',
       });
       const result = await usersService.updateUserSettings('user-1', {
         dateFormat: 'DD/MM/YYYY',
         timeFormat: '24h',
+        language: 'nl',
       });
       expect(prisma.user?.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
-        data: { dateFormat: 'DD/MM/YYYY', timeFormat: '24h' },
+        data: { dateFormat: 'DD/MM/YYYY', timeFormat: '24h', language: 'nl' },
       });
-      expect(result).toEqual({ dateFormat: 'DD/MM/YYYY', timeFormat: '24h' });
+      expect(result).toEqual({ dateFormat: 'DD/MM/YYYY', timeFormat: '24h', language: 'nl' });
     });
   });
 });

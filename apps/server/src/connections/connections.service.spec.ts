@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
+import { withCode } from '../common/with-code.js';
 import { ConnectionsService } from './connections.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { EncryptionService } from '../common/crypto/encryption.service.js';
@@ -87,7 +88,7 @@ describe('ConnectionsService', () => {
       ['a public key that is not a string', 1],
     ])('should reject %s', async (_name, otherPublicKey) => {
       await expect(service.addNsecKey('user-1', nsecHex, otherPublicKey, 'Label')).rejects.toThrow(
-        new BadRequestException('publicKey does not match nsecHex'),
+        withCode(new BadRequestException('publicKey does not match nsecHex'), 'KEY_INVALID'),
       );
       expect(encryption.encrypt).not.toHaveBeenCalled();
       expect(prisma.nsecKey?.create).not.toHaveBeenCalled();

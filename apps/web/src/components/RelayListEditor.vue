@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { RelayStatusDto } from '@bunker46/shared-types';
 import { useFormatting } from '@/composables/useFormatting';
 import { useRelayStatus } from '@/composables/useRelayStatus';
 import Badge from '@/components/ui/Badge.vue';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
+
+const { t } = useI18n();
 
 const relays = defineModel<string[]>({ required: true });
 const props = defineProps<{
@@ -24,11 +27,11 @@ function addRelay() {
   const url = newRelay.value.trim();
   if (!url) return;
   if (!url.startsWith('wss://') && !url.startsWith('ws://')) {
-    error.value = 'Relay URL must start with wss:// or ws://';
+    error.value = t('relays.errors.scheme');
     return;
   }
   if (relays.value.includes(url)) {
-    error.value = 'Relay already in list';
+    error.value = t('relays.errors.duplicate');
     return;
   }
   error.value = '';
@@ -42,9 +45,9 @@ function removeRelay(url: string) {
 }
 
 function statusLabel(status?: RelayStatusDto) {
-  if (status?.online == null) return 'Not checked';
-  if (!status.online) return 'Offline';
-  return status.requiresAuth ? 'Online (login)' : 'Online';
+  if (status?.online == null) return t('relays.notChecked');
+  if (!status.online) return t('relays.offline');
+  return t(status.requiresAuth ? 'relays.onlineLogin' : 'relays.online');
 }
 
 function statusVariant(status?: RelayStatusDto) {
@@ -64,12 +67,12 @@ function statusVariant(status?: RelayStatusDto) {
       >
         <div class="flex items-center justify-between flex-wrap gap-x-3 gap-y-1">
           <span class="text-sm font-mono break-all">{{ relay }}</span>
-          <div class="flex items-center gap-2 shrink-0">
+          <div class="flex flex-wrap items-center gap-2">
             <Badge v-if="defaults?.includes(relay)" variant="secondary" class="text-xs">
-              default
+              {{ t('relays.default') }}
             </Badge>
             <Badge :variant="statusVariant(statuses[relay])" class="text-xs">
-              {{ testing[relay] ? 'Testing…' : statusLabel(statuses[relay]) }}
+              {{ testing[relay] ? t('relays.testing') : statusLabel(statuses[relay]) }}
             </Badge>
             <button
               type="button"
@@ -77,14 +80,14 @@ function statusVariant(status?: RelayStatusDto) {
               :disabled="testing[relay]"
               @click="test(relay, nsecKeyId)"
             >
-              Test
+              {{ t('relays.test') }}
             </button>
             <button
               type="button"
               class="text-xs text-destructive hover:underline cursor-pointer"
               @click="removeRelay(relay)"
             >
-              Remove
+              {{ t('common.remove') }}
             </button>
           </div>
         </div>
@@ -93,11 +96,14 @@ function statusVariant(status?: RelayStatusDto) {
           class="text-xs text-muted-foreground mt-1"
         >
           <template v-if="statuses[relay]?.lastCheck">
-            Last seen online:
             {{
-              statuses[relay]?.lastOnline ? formatDateTime(statuses[relay]!.lastOnline!) : 'never'
+              t('relays.lastSeen', {
+                date: statuses[relay]?.lastOnline
+                  ? formatDateTime(statuses[relay]!.lastOnline!)
+                  : t('relays.never'),
+                checked: formatDateTime(statuses[relay]!.lastCheck!),
+              })
             }}
-            · Checked: {{ formatDateTime(statuses[relay]!.lastCheck!) }}
           </template>
           <span v-if="statuses[relay]?.error" class="block text-destructive break-words">
             {{ statuses[relay]?.error }}
@@ -113,7 +119,9 @@ function statusVariant(status?: RelayStatusDto) {
         class="flex-1 font-mono text-sm"
         @keyup.enter="addRelay"
       />
-      <Button :disabled="!newRelay.trim()" @click="addRelay"> Add </Button>
+      <Button :disabled="!newRelay.trim()" @click="addRelay">
+        {{ t('common.add') }}
+      </Button>
     </div>
 
     <p v-if="error" class="text-sm text-destructive mb-4">

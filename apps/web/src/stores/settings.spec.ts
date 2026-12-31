@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { applyLanguage, language } from '@/i18n';
 import { useSettingsStore, $settings } from './settings';
+import { useUiStore } from './ui';
 
 const settingsStorage = vi.hoisted(() => ({
   setItem: vi.fn(),
@@ -21,12 +23,12 @@ describe('SettingsStore', () => {
     vi.mocked(settingsStorage.setItem).mockClear();
     vi.mocked(settingsStorage.getItem).mockClear();
     vi.mocked(settingsStorage.removeItem).mockClear();
-    $settings.set({ dateFormat: 'MM/DD/YYYY', timeFormat: '12h' });
+    $settings.set({ dateFormat: 'locale', timeFormat: '12h' });
   });
 
   it('should return default date and time format', () => {
     const store = useSettingsStore();
-    expect(store.dateFormat).toBe('MM/DD/YYYY');
+    expect(store.dateFormat).toBe('locale');
     expect(store.timeFormat).toBe('12h');
   });
 
@@ -56,7 +58,7 @@ describe('SettingsStore', () => {
     const store = useSettingsStore();
     store.set({ dateFormat: 'DD/MM/YYYY' });
     store.clear();
-    expect(store.dateFormat).toBe('MM/DD/YYYY');
+    expect(store.dateFormat).toBe('locale');
     expect(store.timeFormat).toBe('12h');
     expect(settingsStorage.removeItem).toHaveBeenCalledWith('settings');
   });
@@ -73,6 +75,28 @@ describe('SettingsStore', () => {
     });
     expect(store.dateFormat).toBe('DD/MM/YYYY');
     expect(settingsStorage.setItem).toHaveBeenCalled();
+  });
+
+  it('should prefer the language of the account over the one of this browser', async () => {
+    const respond = (lang: string | null) =>
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve({ dateFormat: 'locale', timeFormat: '12h', language: lang }),
+      });
+    await useUiStore().setLanguage('de');
+
+    globalThis.fetch = respond(null);
+    await useSettingsStore().load('token');
+    expect(language.value).toBe('de');
+
+    globalThis.fetch = respond('nl');
+    await useSettingsStore().load('token');
+    expect(language.value).toBe('nl');
+    expect(useUiStore().language).toBe('nl');
+    // Logging out keeps the language.
+    useSettingsStore().clear();
+    expect(useUiStore().language).toBe('nl');
+    await applyLanguage('en');
   });
 
   it('should not update state when load fails', async () => {

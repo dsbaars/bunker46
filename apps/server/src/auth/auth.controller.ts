@@ -16,7 +16,12 @@ import {
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { LoginRequestSchema, RegisterRequestSchema } from '@bunker46/shared-types';
+import {
+  LoginRequestSchema,
+  RegisterRequestSchema,
+  type ApiErrorCode,
+} from '@bunker46/shared-types';
+import { withCode } from '../common/with-code.js';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { AuthService } from './auth.service.js';
 import { TotpService } from './totp.service.js';
@@ -149,11 +154,14 @@ export class AuthController {
     // created even when public registration is disabled) is enforced atomically
     // in UsersService.create.
     if (!registrationAllowed && (await this.usersService.count()) > 0) {
-      throw new ForbiddenException('Registration is disabled');
+      throw withCode(new ForbiddenException('Registration is disabled'), 'REGISTRATION_DISABLED');
     }
     const parsed = RegisterRequestSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors as Record<string, string[]>);
+      throw withCode(
+        new BadRequestException(parsed.error.flatten().fieldErrors as Record<string, string[]>),
+        'CREDENTIALS_FORMAT',
+      );
     }
     const result = await this.authService.register(
       parsed.data.username,
@@ -174,7 +182,10 @@ export class AuthController {
   ) {
     const parsed = LoginRequestSchema.safeParse(body);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.flatten().fieldErrors as Record<string, string[]>);
+      throw withCode(
+        new BadRequestException(parsed.error.flatten().fieldErrors as Record<string, string[]>),
+        'CREDENTIALS_FORMAT',
+      );
     }
     const result = await this.authService.login(
       parsed.data.username,
@@ -226,7 +237,13 @@ export class AuthController {
     const { verifySync } = await import('otplib');
     const result = verifySync({ token: body.code, secret: body.secret });
     const valid = result.valid;
-    if (!valid) return { success: false, message: 'Invalid TOTP code' };
+    if (!valid) {
+      return {
+        success: false,
+        message: 'Invalid TOTP code',
+        code: 'TOTP_CODE_INVALID' satisfies ApiErrorCode,
+      };
+    }
 
     // This ends all sessions of the user, so they have to log in again, with a code.
     await this.totpService.enableTotp(req.user.sub, body.secret);

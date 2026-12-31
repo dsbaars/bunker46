@@ -67,9 +67,34 @@ export interface ActivityLogEntry {
   timestamp: string;
 }
 
+/** Errors that the web interface shows in the user's language. */
+export const API_ERROR_CODES = [
+  'CONNECTION_NOT_FOUND',
+  'CREDENTIALS_FORMAT',
+  'CURRENT_PASSWORD_INCORRECT',
+  'INVALID_CREDENTIALS',
+  'KEY_HAS_CONNECTIONS',
+  'KEY_INVALID',
+  'KEY_LABEL_LENGTH',
+  'KEY_NOT_FOUND',
+  'PASSKEY_NOT_FOUND',
+  'PERMISSIONS_INVALID',
+  'REGISTRATION_DISABLED',
+  'RELAY_URL_INVALID',
+  'RELAY_URL_NOT_WSS',
+  'RELAY_URL_PRIVATE',
+  'SETTINGS_INVALID',
+  'TOTP_CODE_INVALID',
+  'TOTP_TOO_MANY_ATTEMPTS',
+  'URI_INVALID',
+  'USERNAME_TAKEN',
+] as const;
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+
 export const ApiErrorSchema = z.object({
   statusCode: z.number(),
   message: z.string(),
   error: z.string().optional(),
+  code: z.enum(API_ERROR_CODES).optional(),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;

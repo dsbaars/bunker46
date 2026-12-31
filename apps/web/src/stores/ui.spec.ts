@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { applyLanguage, language } from '@/i18n';
 import { useUiStore, $ui } from './ui';
 
 const uiStorage = vi.hoisted(() => ({
@@ -17,7 +18,7 @@ describe('UiStore', () => {
   beforeEach(() => {
     vi.mocked(uiStorage.setItem).mockClear();
     vi.mocked(uiStorage.getItem).mockClear();
-    $ui.set({ sidebarCollapsed: false, theme: 'dark', defaultKeyId: null });
+    $ui.set({ sidebarCollapsed: false, theme: 'dark', defaultKeyId: null, language: null });
   });
 
   it('should return initial state', () => {
@@ -74,5 +75,17 @@ describe('UiStore', () => {
     expect(store.sidebarCollapsed).toBe(true);
     expect(store.theme).toBe('light');
     expect(store.defaultKeyId).toBe('k1');
+    // Saved by a version that did not have languages.
+    expect(store.language).toBeNull();
+  });
+
+  it('should apply and persist the language', async () => {
+    await useUiStore().setLanguage('fr');
+    expect(language.value).toBe('fr');
+    expect(uiStorage.setItem).toHaveBeenCalledWith(
+      'ui',
+      expect.objectContaining({ language: 'fr' }),
+    );
+    await applyLanguage('en');
   });
 });

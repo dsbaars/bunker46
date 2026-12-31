@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   DateRangeFieldInput,
   DateRangeFieldRoot,
@@ -22,10 +23,13 @@ import {
   RangeCalendarRoot,
   type DateRange,
 } from 'reka-ui';
-import { parseDate } from '@internationalized/date';
+import { getDayOfWeek, parseDate } from '@internationalized/date';
 import { ChevronLeft, ChevronRight } from '@lucide/vue';
 import type { CustomRange } from '@bunker46/shared-types';
 import Button from '@/components/ui/Button.vue';
+import { locale } from '@/i18n';
+
+const { t } = useI18n();
 
 const props = defineProps<{
   /** The applied period, or null when there is none. */
@@ -51,13 +55,18 @@ const calendarValue = shallowRef<DateRange>(draft.value);
 const minValue = computed(() => parseDate(props.min));
 const maxValue = computed(() => parseDate(props.max));
 
-// English locales that write dates in the order of the setting.
-const locale = computed(() => {
+// For a fixed format, an English locale that writes dates in that order.
+const fieldLocale = computed(() => {
+  if (props.dateFormat === 'locale') return locale.value;
   if (props.dateFormat === 'DD/MM/YYYY') return 'en-GB';
   if (props.dateFormat === 'YYYY-MM-DD') return 'en-CA';
   return 'en-US';
 });
-const weekStartsOn = computed(() => (locale.value === 'en-US' ? 0 : 1));
+const weekStartsOn = computed(() => {
+  // The place of a Sunday in the week tells on which day the week starts.
+  const sunday = parseDate('2026-01-04');
+  return ((7 - getDayOfWeek(sunday, fieldLocale.value)) % 7) as 0 | 1 | 2 | 3 | 4 | 5 | 6;
+});
 
 const valid = computed(() => {
   const { start, end } = draft.value;
@@ -110,7 +119,7 @@ function apply() {
         align="end"
         :side-offset="6"
         :collision-padding="8"
-        aria-label="Choose a period"
+        :aria-label="t('dateRange.choose')"
         class="z-50 w-72 rounded-lg border border-border bg-popover p-4 text-popover-foreground shadow-lg"
       >
         <DateRangeFieldRoot
@@ -119,8 +128,8 @@ function apply() {
           :default-placeholder="maxValue"
           :min-value="minValue"
           :max-value="maxValue"
-          :locale="locale"
-          aria-label="Period"
+          :locale="fieldLocale"
+          :aria-label="t('dateRange.period')"
           class="mb-3 flex items-center justify-between rounded-md border border-input bg-background px-2 py-1.5 text-sm tabular-nums data-[invalid]:border-destructive"
           @update:model-value="onFieldChange"
         >
@@ -209,8 +218,12 @@ function apply() {
         </RangeCalendarRoot>
 
         <div class="mt-3 flex justify-end gap-2">
-          <Button variant="ghost" size="sm" @click="open = false"> Cancel </Button>
-          <Button size="sm" :disabled="!valid" @click="apply"> Apply </Button>
+          <Button variant="ghost" size="sm" @click="open = false">
+            {{ t('common.cancel') }}
+          </Button>
+          <Button size="sm" :disabled="!valid" @click="apply">
+            {{ t('dateRange.apply') }}
+          </Button>
         </div>
         <PopoverArrow class="fill-border" />
       </PopoverContent>

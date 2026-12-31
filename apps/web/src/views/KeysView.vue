@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useStore } from '@nanostores/vue';
 import { Key, Star, Trash2, Pencil, RefreshCw } from '@lucide/vue';
 import { api } from '@/lib/api';
@@ -21,6 +22,9 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
+import { errorText, LocalizedError } from '@/lib/errors';
+
+const { t } = useI18n();
 
 interface NsecKey {
   id: string;
@@ -112,8 +116,13 @@ async function addKey() {
     if (raw.startsWith('nsec1')) {
       const { nip19 } = await import('nostr-tools');
       const { getPublicKey } = await import('nostr-tools/pure');
-      const decoded = nip19.decode(raw);
-      if (decoded.type !== 'nsec') throw new Error('Invalid nsec');
+      let decoded: ReturnType<typeof nip19.decode>;
+      try {
+        decoded = nip19.decode(raw);
+      } catch {
+        throw new LocalizedError('keys.errors.invalidNsec');
+      }
+      if (decoded.type !== 'nsec') throw new LocalizedError('keys.errors.invalidNsec');
       nsecHex = toHex(decoded.data);
       publicKey = getPublicKey(decoded.data);
     } else if (/^[0-9a-f]{64}$/i.test(raw)) {
@@ -121,19 +130,19 @@ async function addKey() {
       const { getPublicKey } = await import('nostr-tools/pure');
       publicKey = getPublicKey(fromHex(raw));
     } else {
-      throw new Error('Enter a valid nsec (nsec1... or 64-char hex)');
+      throw new LocalizedError('keys.errors.nsecFormat');
     }
 
     await api.post('/connections/nsec-keys', {
       nsecHex,
       publicKey,
-      label: labelInput.value.trim() || 'Default Key',
+      label: labelInput.value.trim() || t('keys.defaultLabel'),
     });
 
     closeAddMode();
     await loadKeys();
   } catch (err) {
-    addError.value = err instanceof Error ? err.message : 'Failed to add key';
+    addError.value = errorText(err, 'keys.errors.add');
   } finally {
     adding.value = false;
   }
@@ -145,7 +154,7 @@ function handleGenerateMnemonic() {
     mnemonicInput.value = generateMnemonic();
     mnemonicError.value = '';
   } catch (err) {
-    mnemonicError.value = err instanceof Error ? err.message : 'Failed to generate mnemonic';
+    mnemonicError.value = errorText(err, 'keys.errors.generateMnemonic');
   } finally {
     mnemonicGenerating.value = false;
   }
@@ -160,12 +169,12 @@ async function addKeyFromMnemonic() {
     await api.post('/connections/nsec-keys', {
       nsecHex,
       publicKey,
-      label: mnemonicLabel.value.trim() || 'Mnemonic Key',
+      label: mnemonicLabel.value.trim() || t('keys.defaultMnemonicLabel'),
     });
     closeAddMode();
     await loadKeys();
   } catch (err) {
-    mnemonicError.value = err instanceof Error ? err.message : 'Failed to derive key';
+    mnemonicError.value = errorText(err, 'keys.errors.derive');
   } finally {
     mnemonicDeriving.value = false;
   }
@@ -186,7 +195,7 @@ function cancelRename() {
 async function saveRename(id: string) {
   const label = renameLabel.value.trim();
   if (!label) {
-    renameError.value = 'Label cannot be empty.';
+    renameError.value = t('keys.errors.emptyLabel');
     return;
   }
   renaming.value = true;
@@ -196,7 +205,7 @@ async function saveRename(id: string) {
     renamingKeyId.value = null;
     await loadKeys();
   } catch (err) {
-    renameError.value = err instanceof Error ? err.message : 'Failed to rename key';
+    renameError.value = errorText(err, 'keys.errors.rename');
   } finally {
     renaming.value = false;
   }
@@ -219,7 +228,7 @@ async function confirmDeleteKey() {
     deleteTargetId.value = null;
     await loadKeys();
   } catch (err) {
-    deleteError.value = err instanceof Error ? err.message : 'Failed to delete key';
+    deleteError.value = errorText(err, 'keys.errors.delete');
     deleteConfirmOpen.value = false;
     deleteErrorOpen.value = true;
   } finally {
@@ -234,88 +243,109 @@ function setDefault(id: string) {
 
 <template>
   <div>
-    <div class="flex items-center justify-between mb-6">
-      <h1 class="text-2xl font-bold">Nsec Keys</h1>
-      <div v-if="addMode === 'none'" class="flex gap-2">
-        <Button @click="openAddMode('import')"> Import Key </Button>
-        <Button variant="outline" @click="openAddMode('mnemonic')"> From Mnemonic (NIP-06) </Button>
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <h1 class="text-2xl font-bold">
+        {{ t('keys.title') }}
+      </h1>
+      <div v-if="addMode === 'none'" class="flex flex-wrap gap-2">
+        <Button @click="openAddMode('import')">
+          {{ t('keys.import') }}
+        </Button>
+        <Button variant="outline" @click="openAddMode('mnemonic')">
+          {{ t('keys.fromMnemonic') }}
+        </Button>
       </div>
-      <Button v-else variant="ghost" @click="closeAddMode"> Cancel </Button>
+      <Button v-else variant="ghost" @click="closeAddMode">
+        {{ t('common.cancel') }}
+      </Button>
     </div>
 
     <!-- Import nsec form -->
     <Card v-if="addMode === 'import'" class="mb-6">
-      <h2 class="text-lg font-semibold mb-2">Import Nsec Key</h2>
+      <h2 class="text-lg font-semibold mb-2">
+        {{ t('keys.importTitle') }}
+      </h2>
       <p class="text-sm text-muted-foreground mb-4">
-        Enter your nsec (bech32 <code class="text-primary">nsec1...</code> or 64-character hex). The
-        key is encrypted at rest and never leaves the server.
+        <i18n-t keypath="keys.importHelp" scope="global">
+          <template #nsec>
+            <code class="text-primary">nsec1...</code>
+          </template>
+        </i18n-t>
       </p>
       <div class="space-y-3">
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Nsec</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('keys.nsec') }}</label>
           <Input
             v-model="nsecInput"
             type="password"
-            placeholder="nsec1... or hex private key"
+            :placeholder="t('keys.nsecPlaceholder')"
             class="font-mono"
           />
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Label</label>
-          <Input v-model="labelInput" placeholder="e.g. Main Identity, Bot Key..." />
+          <label class="text-sm font-medium mb-1.5 block">{{ t('keys.label') }}</label>
+          <Input v-model="labelInput" :placeholder="t('keys.labelPlaceholder')" />
         </div>
         <p v-if="addError" class="text-sm text-destructive">
           {{ addError }}
         </p>
-        <Button :loading="adding" @click="addKey"> Import Key </Button>
+        <Button :loading="adding" @click="addKey">
+          {{ t('keys.import') }}
+        </Button>
       </div>
     </Card>
 
     <!-- NIP-06 mnemonic form -->
     <Card v-if="addMode === 'mnemonic'" class="mb-6">
-      <h2 class="text-lg font-semibold mb-2">Add Key from Mnemonic (NIP-06)</h2>
+      <h2 class="text-lg font-semibold mb-2">
+        {{ t('keys.mnemonicTitle') }}
+      </h2>
       <p class="text-sm text-muted-foreground mb-4">
-        Derive a Nostr key from a BIP-39 mnemonic seed phrase using the
-        <a
-          href="https://nips.nostr.com/6"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="text-primary hover:underline"
-          >NIP-06</a
-        >
-        path <code class="text-primary">m/44'/1237'/&lt;account&gt;'/0/0</code>. The mnemonic is
-        never sent to the server — only the derived hex key is stored.
+        <i18n-t keypath="keys.mnemonicHelp" scope="global">
+          <template #nip>
+            <a
+              href="https://nips.nostr.com/6"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="text-primary hover:underline"
+              >NIP-06</a
+            >
+          </template>
+          <template #path>
+            <code class="text-primary">m/44'/1237'/&lt;account&gt;'/0/0</code>
+          </template>
+        </i18n-t>
       </p>
       <div class="space-y-3">
         <div>
           <div class="flex items-center justify-between mb-1.5">
-            <label class="text-sm font-medium">Mnemonic seed phrase</label>
+            <label class="text-sm font-medium">{{ t('keys.mnemonic') }}</label>
             <button
               class="text-xs text-primary hover:underline flex items-center gap-1 cursor-pointer"
               type="button"
               @click="handleGenerateMnemonic"
             >
               <RefreshCw class="w-3 h-3" />
-              Generate random
+              {{ t('keys.generateMnemonic') }}
             </button>
           </div>
           <textarea
             v-model="mnemonicInput"
             rows="3"
-            placeholder="Enter 12 or 24 BIP-39 words separated by spaces…"
+            :placeholder="t('keys.mnemonicPlaceholder')"
             class="w-full rounded-lg border border-border bg-background px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ring resize-none"
           />
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Account index</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('keys.account') }}</label>
           <Input v-model="mnemonicAccountStr" type="number" min="0" placeholder="0" class="w-24" />
           <p class="text-xs text-muted-foreground mt-1">
-            Use 0 for the default key. Increment to derive additional keys from the same mnemonic.
+            {{ t('keys.accountHelp') }}
           </p>
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Label</label>
-          <Input v-model="mnemonicLabel" placeholder="e.g. Main Identity, Bot Key..." />
+          <label class="text-sm font-medium mb-1.5 block">{{ t('keys.label') }}</label>
+          <Input v-model="mnemonicLabel" :placeholder="t('keys.labelPlaceholder')" />
         </div>
         <p v-if="mnemonicError" class="text-sm text-destructive">
           {{ mnemonicError }}
@@ -325,29 +355,35 @@ function setDefault(id: string) {
           :disabled="!mnemonicInput.trim()"
           @click="addKeyFromMnemonic"
         >
-          Derive & Import Key
+          {{ t('keys.derive') }}
         </Button>
       </div>
     </Card>
 
-    <div v-if="loading" class="text-muted-foreground">Loading keys...</div>
+    <div v-if="loading" class="text-muted-foreground">
+      {{ t('keys.loading') }}
+    </div>
 
     <div v-else-if="keys.length === 0" class="text-center py-12">
       <div class="flex justify-center mb-4">
         <Key class="w-12 h-12 text-muted-foreground" />
       </div>
       <p class="text-muted-foreground mb-4">
-        No nsec keys yet. Add one to start managing connections.
+        {{ t('keys.empty') }}
       </p>
       <div class="flex gap-2 justify-center">
-        <Button @click="openAddMode('import')"> Import key </Button>
-        <Button variant="outline" @click="openAddMode('mnemonic')"> From mnemonic (NIP-06) </Button>
+        <Button @click="openAddMode('import')">
+          {{ t('keys.emptyImport') }}
+        </Button>
+        <Button variant="outline" @click="openAddMode('mnemonic')">
+          {{ t('keys.emptyFromMnemonic') }}
+        </Button>
       </div>
     </div>
 
     <div v-else class="space-y-3">
       <p class="text-xs text-muted-foreground mb-1">
-        Star a key to pre-select it when creating connections.
+        {{ t('keys.starHelp') }}
       </p>
       <Card
         v-for="key in keys"
@@ -364,14 +400,20 @@ function setDefault(id: string) {
                 @keydown.enter="saveRename(key.id)"
                 @keydown.esc="cancelRename"
               />
-              <Button size="sm" :loading="renaming" @click="saveRename(key.id)"> Save </Button>
-              <Button size="sm" variant="ghost" @click="cancelRename"> Cancel </Button>
+              <Button size="sm" :loading="renaming" @click="saveRename(key.id)">
+                {{ t('common.save') }}
+              </Button>
+              <Button size="sm" variant="ghost" @click="cancelRename">
+                {{ t('common.cancel') }}
+              </Button>
             </div>
             <div v-else class="flex items-center gap-2 mb-1">
               <h3 class="font-semibold">
                 {{ key.label }}
               </h3>
-              <Badge v-if="uiState.defaultKeyId === key.id" variant="default"> Default </Badge>
+              <Badge v-if="uiState.defaultKeyId === key.id" variant="default">
+                {{ t('keys.default') }}
+              </Badge>
             </div>
             <p v-if="renamingKeyId === key.id && renameError" class="text-xs text-destructive mb-1">
               {{ renameError }}
@@ -379,11 +421,13 @@ function setDefault(id: string) {
             <p class="text-xs text-muted-foreground truncate">
               <PubkeyDisplay :pubkey="key.publicKey" />
             </p>
-            <p class="text-xs text-muted-foreground mt-1">Added {{ formatDate(key.createdAt) }}</p>
+            <p class="text-xs text-muted-foreground mt-1">
+              {{ t('keys.added', { date: formatDate(key.createdAt) }) }}
+            </p>
           </div>
           <div class="flex items-center gap-2 shrink-0">
             <button
-              :title="uiState.defaultKeyId === key.id ? 'Unset as default' : 'Set as default'"
+              :title="t(uiState.defaultKeyId === key.id ? 'keys.unsetDefault' : 'keys.setDefault')"
               class="p-1 rounded transition-colors cursor-pointer"
               :class="
                 uiState.defaultKeyId === key.id
@@ -401,7 +445,7 @@ function setDefault(id: string) {
               @click="startRename(key)"
             >
               <Pencil class="w-4 h-4 mr-1.5 shrink-0" />
-              Rename
+              {{ t('keys.rename') }}
             </Button>
             <Button
               variant="ghost"
@@ -410,7 +454,7 @@ function setDefault(id: string) {
               @click="promptDeleteKey(key.id)"
             >
               <Trash2 class="w-4 h-4 mr-1.5 shrink-0" />
-              Delete
+              {{ t('common.delete') }}
             </Button>
           </div>
         </div>
@@ -422,15 +466,15 @@ function setDefault(id: string) {
   <AlertDialog v-model:open="deleteConfirmOpen">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Delete key?</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('keys.deleteTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>
-          This action cannot be undone. The key will be permanently removed.
+          {{ t('keys.deleteHelp') }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
         <AlertDialogAction variant="destructive" @click.prevent="confirmDeleteKey">
-          {{ deleting ? 'Deleting…' : 'Delete' }}
+          {{ t(deleting ? 'common.deleting' : 'common.delete') }}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
@@ -440,11 +484,13 @@ function setDefault(id: string) {
   <AlertDialog v-model:open="deleteErrorOpen">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Could not delete key</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('keys.deleteFailedTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>{{ deleteError }}</AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogAction @click="deleteErrorOpen = false"> OK </AlertDialogAction>
+        <AlertDialogAction @click="deleteErrorOpen = false">
+          {{ t('common.ok') }}
+        </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>
   </AlertDialog>
