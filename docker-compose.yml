@@ -52,7 +52,8 @@ services:
       # plain HTTP on a trusted network (e.g. http://host:8080), otherwise the browser drops the Secure
       # cookie and users are logged out on every page reload. Prefer serving over HTTPS.
       COOKIE_SECURE: ${COOKIE_SECURE:-}
-      # Set to true only when the app is reachable solely through a trusted reverse proxy.
+      # Set to true only when the app is reachable solely through a trusted reverse proxy. This trusts
+      # proxies on a private address; see the README for a proxy with a public address.
       TRUST_PROXY: ${TRUST_PROXY:-false}
       REDIS_URL: redis://redis:6379
       WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-Bunker46}

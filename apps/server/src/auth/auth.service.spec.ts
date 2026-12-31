@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
@@ -189,6 +189,66 @@ describe('AuthService', () => {
       const result = await authService.verifyTotp('user-1', '123456');
       expect(result.requiresTotp).toBe(false);
       expect(result.accessToken).toBe('access-token');
+    });
+  });
+
+  describe('verifyTotp limit per user', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.mocked(usersService.findById!).mockImplementation(async (id) => ({
+        ...mockUser,
+        id,
+        role: 'USER',
+        shareRelayConnections: true,
+        totpEnabled: true,
+        totpSecret: 'encrypted',
+      }));
+      vi.mocked(totpService.verifyToken!).mockImplementation((_secret, code) => code === 'right');
+    });
+    afterEach(() => vi.useRealTimers());
+
+    const guess = async (code: string, userId = 'user-1') =>
+      authService.verifyTotp(userId, code, { ipAddress: `198.51.100.${Math.random()}` }).then(
+        () => 200,
+        (err) => err.getStatus() as number,
+      );
+    const guesses = async (codes: string[]) => {
+      const results: number[] = [];
+      for (const code of codes) results.push(await guess(code));
+      return results;
+    };
+    const wrong = (count: number) => Array<string>(count).fill('wrong');
+
+    it('refuses every code after 5 wrong ones, whatever the IP address', async () => {
+      expect(await guesses([...wrong(5), 'wrong', 'right'])).toEqual([
+        401, 401, 401, 401, 401, 429, 429,
+      ]);
+      expect(totpService.verifyToken).toHaveBeenCalledTimes(5);
+      expect(prisma.session?.create).not.toHaveBeenCalled();
+    });
+
+    it('gives parallel requests no extra guesses', async () => {
+      const results = await Promise.all(wrong(20).map((code) => guess(code)));
+      expect(results.filter((status) => status === 401)).toHaveLength(5);
+    });
+
+    it('does not block other users', async () => {
+      await guesses(wrong(5));
+      expect(await guess('right', 'user-2')).toBe(200);
+    });
+
+    it('accepts codes again after 15 minutes', async () => {
+      await guesses(wrong(5));
+      vi.advanceTimersByTime(15 * 60_000 - 1);
+      expect(await guess('right')).toBe(429);
+      vi.advanceTimersByTime(1);
+      expect(await guess('right')).toBe(200);
+    });
+
+    it('starts counting again after a right code', async () => {
+      expect(await guesses([...wrong(4), 'right', ...wrong(5)])).toEqual([
+        401, 401, 401, 401, 200, 401, 401, 401, 401, 401,
+      ]);
     });
   });
 
