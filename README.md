@@ -176,10 +176,6 @@ Each release is published to the GitHub Container Registry for `linux/amd64` and
 `ghcr.io/dsbaars/bunker46-server` and `ghcr.io/dsbaars/bunker46-web`. You do not need to clone the
 repository; `docker-compose.ghcr.yml` and a `.env` are enough:
 
-> **Before the first release:** `latest` does not exist until the first version tag is published. Until
-> then, set `BUNKER46_VERSION=edge` in `.env`. The images can only be pulled without a login once both
-> packages are public on GHCR; before that, the pull fails with `denied`.
-
 ```bash
 # 1. Download the compose file into an empty directory
 mkdir bunker46 && cd bunker46
@@ -206,6 +202,39 @@ docker compose -f docker-compose.ghcr.yml exec -T db pg_dump -U bunker46 bunker4
 docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
+
+CI signs the build provenance of every image. To check that a release was built by this repository's
+workflow from its version tag, run this with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+3 and `jq` installed:
+
+```bash
+VERSION=0.1.0 # full version, not latest
+
+for app in server web; do
+  image=ghcr.io/dsbaars/bunker46-$app
+  index=$(docker buildx imagetools inspect --raw "$image:$VERSION")
+  for digest in $(echo "$index" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest'); do
+    provenance=$(echo "$index" | jq -r --arg d "$digest" \
+      '.manifests[] | select(.annotations["vnd.docker.reference.digest"] == $d) | .digest')
+    if cosign verify \
+      --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+      --certificate-identity-regexp '^https://github.com/docker/github-builder/.github/workflows/build.yml@' \
+      --certificate-github-workflow-repository dsbaars/bunker46 \
+      --certificate-github-workflow-ref "refs/tags/v$VERSION" \
+      "$image@$provenance" >/dev/null 2>&1 &&
+      docker buildx imagetools inspect --raw "$image@$provenance" |
+      jq -e --arg d "$digest" '.subject.digest == $d' >/dev/null; then
+      echo "OK   $image@$digest"
+    else
+      echo "FAIL $image@$digest"
+    fi
+  done
+done
+```
+
+It prints one line per image and platform; every line must start with `OK`. The signing identity is
+Docker's [github-builder](https://github.com/docker/github-builder), the workflow that builds the
+images for this repository.
 
 To switch between building and prebuilt images, run the other compose file from the same directory
 with the same `.env`. Both use the same database volume.
@@ -247,7 +276,13 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 - Security ESLint rules enforced
 - Non-root Docker containers
 
+See [SECURITY.md](SECURITY.md) for how to report a vulnerability.
+
 **CORS / CSRF:** Keep `CORS_ORIGINS` strict: use explicit origins (e.g. `http://localhost:5173` or your frontend URL), never `*` when credentials are used. Avoid overly broad origins to reduce cross-site request risk; consider SameSite cookie attributes and CSRF tokens for critical state-changing actions.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
 
 ## Dependencies
 
