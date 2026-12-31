@@ -7,10 +7,41 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-31
+
+Fixes five security problems. Please update, and check the permissions of your existing connections.
+
 ### Added
 
 - `SECURITY.md` with how to report a vulnerability, and this changelog.
 - README: how to verify the signature of the prebuilt images.
+- `TRUST_PROXY` also accepts a list of IP addresses and CIDR ranges.
+
+### Changed
+
+- The form for a `nostrconnect://` URI shows the permissions the app asks for, and you can change them
+  before you create the connection.
+- `TRUST_PROXY=true` only trusts proxies on a loopback or private address. If one of your proxies has a
+  public address, list your proxies instead (see the README). The server refuses to start with a value
+  it does not understand.
+- API: `POST /api/connections` grants the new `permissions` list. `perms` is now only a request that
+  waits for approval.
+- API: `POST /api/connections/:id/permissions/approve` requires the list of permissions to approve.
+
+### Security
+
+- A `bunker://` URI generated without any permission no longer gives the client permission to sign
+  kinds 0, 1, 3, 4 and 7.
+- A `nostrconnect://` URI can no longer get permissions, such as decrypting messages, that were not
+  shown when the connection was created.
+- "Approve all" only approves the permission requests that are on screen, not those the client sent
+  after the page was loaded.
+- Requests to sign an event without a valid kind are refused. They could end up as a request to sign
+  every kind.
+- Enabling TOTP ends all sessions of the account. Older sessions, made without a code, stayed valid.
+- With `TRUST_PROXY=true`, a client could choose its own IP address and so avoid the rate limits,
+  including the one on TOTP codes.
+- After 5 wrong TOTP codes for an account, codes are refused for 15 minutes, whatever the IP address.
 
 ## [0.1.0] - 2026-12-31
 
@@ -41,5 +72,6 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/dsbaars/bunker46/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/dsbaars/bunker46/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/dsbaars/bunker46/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/dsbaars/bunker46/releases/tag/v0.1.0

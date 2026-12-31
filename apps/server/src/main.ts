@@ -55,7 +55,7 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('Bunker46 API')
       .setDescription('NIP-46 Nsec Bunker Management API')
-      .setVersion('0.1.0')
+      .setVersion('0.1.1')
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);

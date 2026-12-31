@@ -208,7 +208,7 @@ workflow from its version tag, run this with [cosign](https://docs.sigstore.dev/
 3 and `jq` installed:
 
 ```bash
-VERSION=0.1.0 # full version, not latest
+VERSION=0.1.1 # full version, not latest
 
 for app in server web; do
   image=ghcr.io/dsbaars/bunker46-$app
@@ -249,7 +249,9 @@ with the same `.env`. Both use the same database volume.
 - [ ] Postgres/Redis not published to the host (default) — reachable only over the internal Docker network
 - [ ] Database backups and a tested restore procedure in place
 
-When running behind a reverse proxy (e.g. Caddy, Nginx), set `TRUST_PROXY=true` (or `1` / `yes`) in the server environment so that session IPs and throttling use the client IP from `X-Forwarded-For` / `X-Real-IP`. Only enable this when the app is only reachable through a trusted proxy.
+When running behind a reverse proxy (e.g. Caddy, Nginx), set `TRUST_PROXY=true` (or `1` / `yes`) in the server environment so that session IPs and throttling use the client IP from `X-Forwarded-For`. Only enable this when the app is only reachable through a trusted proxy.
+
+`true` trusts proxies on a loopback or private address, which includes the bundled web container. The client IP is the last address in the chain that is not a trusted proxy, so your proxy must add the address of the client to `X-Forwarded-For` or replace the header with it. If one of your proxies has a public address, such as a CDN, list all proxies instead, as IP addresses and CIDR ranges: `TRUST_PROXY=loopback,uniquelocal,203.0.113.0/24`.
 
 ## NIP-46 Implementation
 
@@ -257,7 +259,7 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 
 - **URI Support**: Parse and generate both `bunker://` and `nostrconnect://` URIs
 - **All RPC Methods**: `connect`, `sign_event`, `ping`, `get_public_key`, `nip04_encrypt/decrypt`, `nip44_encrypt/decrypt`, `switch_relays`, `logout` (removes the connection). Unsupported methods get an error reply
-- **Fine-grained Permissions**: Per-connection method and event-kind restrictions, enforced default-deny (a connection with no permissions can sign/decrypt nothing). New connections get a conservative default set (common signing kinds, no decryption). Following the NIP-46 model for a non-interactive signer, a connecting client may declare the scope it needs in its `connect` request and that becomes the connection's permission set, so **only connect clients you trust with the bound key**; operators can tighten any connection's permissions in the dashboard at any time.
+- **Fine-grained Permissions**: Per-connection method and event-kind restrictions, enforced default-deny (a connection with no permissions can sign/decrypt nothing). You choose the permissions when you create a connection, starting from a conservative default set (common signing kinds, no decryption) or, for a `nostrconnect://` URI, from what the app asks for. Whatever a client asks for later, in its `connect` request or by using a method it has no permission for, waits for your approval in the dashboard, where you can also change the permissions of any connection at any time.
 - **NIP-44 Encryption**: All communication encrypted using NIP-44
 - **Auth Challenges**: Support for out-of-band authentication
 - **Relay Management**: Configurable relays per account and per connection, applied without a restart, with automatic reconnection
