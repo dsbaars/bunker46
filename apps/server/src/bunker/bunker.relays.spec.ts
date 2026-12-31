@@ -336,6 +336,24 @@ describe('BunkerService relay connections', () => {
       await onSecond(key.pubkey, 1);
     });
 
+    it('ignores a stored key whose secret key does not match', async () => {
+      await start(false);
+      const [key, wrong, alone] = [makeKey(), makeKey(), makeKey()];
+      stored = [
+        keyRow({ pubkey: key.pubkey, hex: wrong.hex }, { userId: 'u2', own: [second.url] }),
+        keyRow(key),
+        keyRow({ pubkey: alone.pubkey, hex: 'not a key' }, { userId: 'u2' }),
+      ];
+      await service.syncKeys();
+      await subscribed(key.pubkey);
+      expect(second.subscriptions(key.pubkey)).toEqual([]);
+      expect(service.isListening(alone.pubkey)).toBe(false);
+      // Only the real secret key can decrypt the request and sign the reply.
+      relay.deliver(ping(key.pubkey));
+      await vi.waitFor(() => expect(relay.published).toHaveLength(1));
+      expect(relay.published[0]!.pubkey).toBe(key.pubkey);
+    });
+
     it('stops listening for a deleted key', async () => {
       await start(false);
       const key = makeKey();
@@ -426,6 +444,34 @@ describe('BunkerService relay connections', () => {
           error: 'restricted: not on the list',
         });
       });
+    });
+
+    it('reports a relay that never answers as offline, until it delivers something', async () => {
+      await start(false);
+      relay.refuse = 'silent';
+      service.getPool().eoseFallbackMs = 50;
+      const key = makeKey();
+      service.startListeningForKey(key.pubkey, key.hex, []);
+      await vi.waitFor(() => expect(relay.subscriptions(key.pubkey)).toHaveLength(1));
+      // Outlast the EOSE that nostr-tools makes up itself.
+      await new Promise((resolve) => setTimeout(resolve, 150));
+      runWatchdog();
+      expect(checkOf(relay.url)).toBeUndefined();
+
+      vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 15_000 });
+      try {
+        runWatchdog();
+        expect(checkOf(relay.url)).toMatchObject({
+          online: false,
+          error: 'no answer from the relay',
+        });
+        relay.deliver(ping(key.pubkey));
+        await vi.waitFor(() => expect(relay.published).toHaveLength(1));
+        runWatchdog();
+        expect(checkOf(relay.url)).toMatchObject({ online: true, error: null });
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('reports a relay that cannot be reached', async () => {

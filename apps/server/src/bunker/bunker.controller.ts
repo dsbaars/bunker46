@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  NotFoundException,
   Controller,
   Post,
   Get,
@@ -160,13 +161,15 @@ export class BunkerController {
       throw new BadRequestException(url.error.issues[0]?.message ?? 'Invalid relay URL');
     }
     // Relays that require a login may only admit certain keys, so test as one the user really uses.
-    const key = await this.prisma.nsecKey.findFirst({
-      where: {
-        userId: req.user.sub,
-        ...(typeof body.nsecKeyId === 'string' ? { id: body.nsecKeyId } : {}),
-      },
-      orderBy: { createdAt: 'asc' },
-    });
+    const { nsecKeyId } = body;
+    const validId = nsecKeyId === undefined || typeof nsecKeyId === 'string';
+    const key = validId
+      ? await this.prisma.nsecKey.findFirst({
+          where: { userId: req.user.sub, id: nsecKeyId },
+          orderBy: { createdAt: 'asc' },
+        })
+      : null;
+    if (!key && nsecKeyId !== undefined) throw new NotFoundException('Key not found');
     const secretKey = key
       ? hexToBytes(await this.connectionsService.getDecryptedNsec(key.id, req.user.sub))
       : generateSecretKey();

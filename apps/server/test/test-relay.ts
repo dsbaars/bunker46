@@ -13,7 +13,7 @@ export class TestRelay {
   readonly published: Event[] = [];
   readonly auths: Event[] = [];
 
-  /** Answer every subscription with this refusal, or with nothing at all. */
+  /** Refuse every subscription with this reason, or accept it without answering. */
   refuse?: string | 'silent';
 
   static async start(strict: boolean) {
@@ -65,7 +65,7 @@ export class TestRelay {
       send(client.socket, ['OK', event.id, true, '']);
     } else if (type === 'REQ') {
       const pubkey = (filter as { '#p': string[] })['#p'][0]!;
-      if (this.refuse === 'silent') return;
+      if (this.refuse === 'silent') return void client.subs.set(arg, pubkey);
       if (this.refuse) return send(client.socket, ['CLOSED', arg, this.refuse]);
       if (!allowed(pubkey)) return send(client.socket, ['CLOSED', arg, 'auth-required: log in']);
       client.subs.set(arg, pubkey);

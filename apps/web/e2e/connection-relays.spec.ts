@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { registerAndLogin } from './helpers.js';
 
 test('should edit the relays of a connection', async ({ page, request }) => {
@@ -14,12 +14,14 @@ test('should edit the relays of a connection', async ({ page, request }) => {
     expect(res.ok()).toBe(true);
     return res.json();
   };
-  // Any hex will do as key material: this test signs nothing.
-  const hex = () => randomBytes(32).toString('hex');
-  const key = await post('/connections/nsec-keys', { nsecHex: hex(), publicKey: hex() });
+  const secretKey = generateSecretKey();
+  const key = await post('/connections/nsec-keys', {
+    nsecHex: Buffer.from(secretKey).toString('hex'),
+    publicKey: getPublicKey(secretKey),
+  });
   const connection = await post('/connections', {
     nsecKeyId: key.id,
-    clientPubkey: hex(),
+    clientPubkey: getPublicKey(generateSecretKey()),
     name: 'Relay test',
     relays: ['wss://old.invalid', 'wss://kept.invalid'],
   });

@@ -34,7 +34,8 @@ useWebSocketImplementation(WebSocket);
 
 /** A signer key's subscription on one relay. */
 interface RelaySubscription {
-  /** The relay has accepted the subscription. */
+  startedAt: number;
+  /** The relay has answered the subscription, with EOSE or an event. */
   open: boolean;
   /** Why the relay ended the subscription, once it has. */
   closedReason?: string;
@@ -47,10 +48,29 @@ interface ActiveListener {
   nsecHex: string;
   /** Use the connections shared with other keys, except on relays that require a login. */
   share: boolean;
-  /** Ids of handled events: every relay may deliver the same request. */
+  /** Ids of recently handled events: every relay may deliver the same request. */
   seen: Set<string>;
   /** Keyed by normalized relay URL. */
   subs: Map<string, RelaySubscription>;
+}
+
+const MAX_SEEN_EVENTS = 10_000;
+
+/** A relay that has not answered a subscription by then is reported as offline. */
+const RELAY_ANSWER_TIMEOUT_MS = 10_000;
+
+/**
+ * nostr-tools reports EOSE by itself when a relay stays silent, by default after 4.4 seconds, which is
+ * also within reach of a slow relay. Here it comes late enough to tell the two apart.
+ */
+export class RelayPool extends SimplePool {
+  eoseFallbackMs = 60_000;
+
+  override async ensureRelay(...args: Parameters<SimplePool['ensureRelay']>) {
+    const relay = await super.ensureRelay(...args);
+    relay.baseEoseTimeout = this.eoseFallbackMs;
+    return relay;
+  }
 }
 
 /** Key of the pool in `pools` that signer keys share. */
@@ -60,6 +80,14 @@ const SHARED_POOL = 'shared';
 const uniqueRelays = (urls: string[]) => [
   ...new Map(urls.map((url) => [normalizeURL(url), url])).values(),
 ];
+
+function isKeyPair(nsecHex: string, publicKey: string): boolean {
+  try {
+    return getPublicKey(hexToBytes(nsecHex)) === publicKey;
+  } catch {
+    return false;
+  }
+}
 
 const isAuthRequired = (reason: string) => reason.startsWith('auth-required:');
 
@@ -80,7 +108,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
    * nostr-tools keeps one per connection, so on a shared connection a second key would ride on the
    * first one's login and be refused by relays that check the identity. Never log in on the shared pool.
    */
-  private readonly pools = new Map<string, SimplePool>();
+  private readonly pools = new Map<string, RelayPool>();
   /** Relays (normalized URLs) that have asked for a login since startup. */
   private readonly authRelays = new Set<string>();
   private activeListeners = new Map<string, ActiveListener>();
@@ -155,14 +183,21 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
           this.poolFor(pubkey, listener.share, url).listConnectionStatus().get(relay) === true;
         const alive = connected && sub?.closedReason === undefined;
         // Still being set up: nothing to report yet.
-        const settled = sub?.open || sub?.closedReason !== undefined;
+        const settled =
+          !sub ||
+          sub.open ||
+          sub.closedReason !== undefined ||
+          Date.now() - sub.startedAt > RELAY_ANSWER_TIMEOUT_MS;
+        const online = alive && sub?.open === true;
         // A relay counts as online when at least one key can listen there.
         if (settled && !checks.get(relay)?.online) {
           checks.set(relay, {
             url: relay,
-            online: alive,
+            online,
             requiresAuth: this.authRelays.has(relay),
-            error: alive ? null : sub?.closedReason || 'connection lost',
+            error: online
+              ? null
+              : sub?.closedReason || (connected ? 'no answer from the relay' : 'connection lost'),
           });
         }
         return !alive;
@@ -245,6 +280,15 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     // Several users can hold the same key, which has one listener.
     const listeners = new Map<string, { nsecHex: string; relays: string[]; share: boolean }>();
     for (const { publicKey, encryptedNsec, connections, user } of nsecKeys) {
+      const nsecHex = this.encryption.decrypt(encryptedNsec);
+      // Listeners are keyed by public key, so a row with someone else's would take over that key's
+      // listener with the wrong secret. The API refuses such pairs, but older rows may exist.
+      if (!isKeyPair(nsecHex, publicKey)) {
+        this.logger.warn(
+          `Ignoring stored key ${publicKey.slice(0, 12)}...: its secret key does not match`,
+        );
+        continue;
+      }
       const own = user.relayConfigs.map((r) => r.url);
       const relays = [
         ...(own.length > 0 ? own : this.defaultRelays),
@@ -252,7 +296,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       ];
       const same = listeners.get(publicKey);
       listeners.set(publicKey, {
-        nsecHex: same?.nsecHex ?? this.encryption.decrypt(encryptedNsec),
+        nsecHex,
         relays: [...(same?.relays ?? []), ...relays],
         share: (same?.share ?? true) && user.shareRelayConnections,
       });
@@ -332,7 +376,10 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     // After a NIP-42 login the pool re-subscribes internally, and closing `poolSub` does not close
     // that second subscription. The flag keeps a replaced subscription from handling requests.
     let active = true;
+    const pool = this.poolFor(signerPubkeyHex, listener.share, url);
+    const startedAt = Date.now();
     const sub: RelaySubscription = {
+      startedAt,
       open: false,
       close: () => {
         active = false;
@@ -343,7 +390,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     };
     listener.subs.set(relay, sub);
 
-    const poolSub = this.poolFor(signerPubkeyHex, listener.share, url).subscribe(
+    const poolSub = pool.subscribe(
       [url],
       { kinds: [NOSTR_CONSTANTS.NIP46_KIND], '#p': [signerPubkeyHex] },
       {
@@ -353,7 +400,12 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
         alreadyHaveEvent: (id) => listener.seen.has(id),
         onevent: async (event) => {
           if (!active || listener.seen.has(event.id)) return;
+          sub.open = true;
           listener.seen.add(event.id);
+          if (listener.seen.size > MAX_SEEN_EVENTS) {
+            const [oldest] = listener.seen;
+            listener.seen.delete(oldest!);
+          }
           try {
             await this.handleIncomingEvent(
               event,
@@ -366,7 +418,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
           }
         },
         oneose: () => {
-          sub.open = true;
+          if (Date.now() - startedAt < pool.eoseFallbackMs) sub.open = true;
         },
         onclose: ([closed]) => {
           if (!active) return;
@@ -596,15 +648,15 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     return share && !this.authRelays.has(normalizeURL(url));
   }
 
-  private poolFor(signerPubkeyHex: string, share: boolean, url: string): SimplePool {
+  private poolFor(signerPubkeyHex: string, share: boolean, url: string): RelayPool {
     return this.usesSharedPool(share, url) ? this.getPool() : this.getPool(signerPubkeyHex);
   }
 
   /** The shared relay pool, or the own pool of a signer key. Created on first use. */
-  getPool(signerPubkeyHex = SHARED_POOL): SimplePool {
+  getPool(signerPubkeyHex = SHARED_POOL): RelayPool {
     let pool = this.pools.get(signerPubkeyHex);
     if (!pool) {
-      pool = new SimplePool({ enablePing: true, enableReconnect: true });
+      pool = new RelayPool({ enablePing: true, enableReconnect: true });
       this.pools.set(signerPubkeyHex, pool);
     }
     return pool;
