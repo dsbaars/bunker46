@@ -187,6 +187,10 @@ curl -fLO https://raw.githubusercontent.com/dsbaars/bunker46/main/docker-compose
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
+> **Before the first release:** `latest` does not exist until the first version tag is published. Until
+> then, set `BUNKER46_VERSION=edge` in `.env`. The images can only be pulled without a login once both
+> packages are public on GHCR; before that, the pull fails with `denied`.
+
 Set `BUNKER46_VERSION` in `.env` to choose the image tag:
 
 | Tag      | Contents                                                  |
