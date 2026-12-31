@@ -29,6 +29,15 @@ import type { FastifyRequest } from 'fastify';
 
 type AuthReq = FastifyRequest & { user: { sub: string } };
 
+/** Trim an untrusted key label. Throws a 400 unless 1 to 100 characters remain. */
+function parseKeyLabel(label: unknown): string {
+  const trimmed = typeof label === 'string' ? label.trim() : '';
+  if (!trimmed || trimmed.length > 100) {
+    throw new BadRequestException('Label must be between 1 and 100 characters');
+  }
+  return trimmed;
+}
+
 @ApiTags('connections')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
@@ -53,13 +62,14 @@ export class ConnectionsController {
   @Post('nsec-keys')
   async addNsecKey(
     @Req() req: AuthReq,
-    @Body() body: { nsecHex: string; publicKey: string; label?: string },
+    // Untrusted: the service validates the key pair. The body is undefined when none was sent.
+    @Body() body?: { nsecHex?: unknown; publicKey?: unknown; label?: unknown },
   ) {
     return this.connectionsService.addNsecKey(
       req.user.sub,
-      body.nsecHex,
-      body.publicKey,
-      body.label ?? 'Default Key',
+      body?.nsecHex,
+      body?.publicKey,
+      parseKeyLabel(body?.label ?? 'Default Key'),
     );
   }
 
@@ -67,13 +77,13 @@ export class ConnectionsController {
   async updateNsecKeyLabel(
     @Req() req: AuthReq,
     @Param('keyId') keyId: string,
-    @Body() body: { label: string },
+    @Body() body?: { label?: unknown },
   ) {
-    const label = (body.label ?? '').trim();
-    if (!label || label.length > 100) {
-      throw new BadRequestException('Label must be between 1 and 100 characters');
-    }
-    return this.connectionsService.updateNsecKeyLabel(keyId, req.user.sub, label);
+    return this.connectionsService.updateNsecKeyLabel(
+      keyId,
+      req.user.sub,
+      parseKeyLabel(body?.label),
+    );
   }
 
   @Delete('nsec-keys/:keyId')

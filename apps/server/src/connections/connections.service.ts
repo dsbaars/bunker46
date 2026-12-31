@@ -1,9 +1,32 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { hexToBytes } from '@noble/hashes/utils.js';
+import { getPublicKey } from 'nostr-tools/pure';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
 import { EventsService } from '../events/events.service.js';
 import type { ConnectionStatus as PrismaConnectionStatus } from '@/generated/prisma/client.js';
 import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunker46/shared-types';
+
+/**
+ * Validate an untrusted secret key and derive its public key. Throws a 400 when `nsecHex` is not 64
+ * hex characters or not a valid secp256k1 secret key (zero, or not below the curve order).
+ */
+function parseSecretKey(nsecHex: unknown): { nsecHex: string; publicKey: string } {
+  if (typeof nsecHex !== 'string' || !/^[0-9a-f]{64}$/i.test(nsecHex)) {
+    throw new BadRequestException('nsecHex must be 64 hex characters');
+  }
+  const normalized = nsecHex.toLowerCase();
+  try {
+    return { nsecHex: normalized, publicKey: getPublicKey(hexToBytes(normalized)) };
+  } catch {
+    throw new BadRequestException('nsecHex is not a valid secret key');
+  }
+}
 
 @Injectable()
 export class ConnectionsService {
@@ -13,10 +36,19 @@ export class ConnectionsService {
     private readonly eventsService: EventsService,
   ) {}
 
-  async addNsecKey(userId: string, nsecHex: string, publicKey: string, label: string) {
-    const encryptedNsec = this.encryption.encrypt(nsecHex);
+  /**
+   * Store a key pair. The public key is derived from the secret key, never taken from the client:
+   * bunker listeners are keyed by public key alone, so a key stored under someone else's public key
+   * would disturb that key's listener.
+   */
+  async addNsecKey(userId: string, nsecHex: unknown, publicKey: unknown, label: string) {
+    const key = parseSecretKey(nsecHex);
+    if (typeof publicKey !== 'string' || publicKey.toLowerCase() !== key.publicKey) {
+      throw new BadRequestException('publicKey does not match nsecHex');
+    }
+    const encryptedNsec = this.encryption.encrypt(key.nsecHex);
     return this.prisma.nsecKey.create({
-      data: { userId, publicKey, encryptedNsec, label },
+      data: { userId, publicKey: key.publicKey, encryptedNsec, label },
     });
   }
 

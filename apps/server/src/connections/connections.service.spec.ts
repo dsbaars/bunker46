@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { NotFoundException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { ConnectionsService } from './connections.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { EncryptionService } from '../common/crypto/encryption.service.js';
@@ -52,13 +54,61 @@ describe('ConnectionsService', () => {
   });
 
   describe('addNsecKey', () => {
-    it('should encrypt and create nsec key', async () => {
-      const result = await service.addNsecKey('user-1', 'nsec-hex', 'pubkey', 'Label');
-      expect(encryption.encrypt).toHaveBeenCalledWith('nsec-hex');
+    // Secret key 1 maps to the x coordinate of the secp256k1 generator point.
+    const nsecHex = '1'.padStart(64, '0');
+    const publicKey = '79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
+
+    it('should encrypt and create a valid key pair', async () => {
+      const result = await service.addNsecKey('user-1', nsecHex, publicKey, 'Label');
+      expect(encryption.encrypt).toHaveBeenCalledWith(nsecHex);
       expect(prisma.nsecKey?.create).toHaveBeenCalledWith({
-        data: { userId: 'user-1', publicKey: 'pubkey', encryptedNsec: 'encrypted', label: 'Label' },
+        data: { userId: 'user-1', publicKey, encryptedNsec: 'encrypted', label: 'Label' },
       });
       expect(result).toMatchObject({ id: 'key-1', publicKey: 'pub' });
+    });
+
+    it('should store an uppercase secret key in lowercase', async () => {
+      const secretKey = generateSecretKey();
+      const hex = bytesToHex(secretKey);
+      await service.addNsecKey('user-1', hex.toUpperCase(), getPublicKey(secretKey), 'Label');
+      expect(encryption.encrypt).toHaveBeenCalledWith(hex);
+    });
+
+    it('should accept an uppercase public key and store it in lowercase', async () => {
+      await service.addNsecKey('user-1', nsecHex, publicKey.toUpperCase(), 'Label');
+      expect(prisma.nsecKey?.create).toHaveBeenCalledWith({
+        data: { userId: 'user-1', publicKey, encryptedNsec: 'encrypted', label: 'Label' },
+      });
+    });
+
+    it.each([
+      ['a public key of another secret key', getPublicKey(generateSecretKey())],
+      ['a missing public key', undefined],
+      ['a public key that is not a string', 1],
+    ])('should reject %s', async (_name, otherPublicKey) => {
+      await expect(service.addNsecKey('user-1', nsecHex, otherPublicKey, 'Label')).rejects.toThrow(
+        new BadRequestException('publicKey does not match nsecHex'),
+      );
+      expect(encryption.encrypt).not.toHaveBeenCalled();
+      expect(prisma.nsecKey?.create).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['missing', undefined],
+      ['not a string', 1],
+      ['empty', ''],
+      ['too short', nsecHex.slice(1)],
+      ['too long', `${nsecHex}0`],
+      ['followed by a newline', `${nsecHex}\n`],
+      ['not hex', 'z'.repeat(64)],
+      ['zero', '0'.repeat(64)],
+      ['the curve order', 'fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141'],
+    ])('should reject a secret key that is %s', async (_name, badNsecHex) => {
+      await expect(service.addNsecKey('user-1', badNsecHex, publicKey, 'Label')).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(encryption.encrypt).not.toHaveBeenCalled();
+      expect(prisma.nsecKey?.create).not.toHaveBeenCalled();
     });
   });
 
