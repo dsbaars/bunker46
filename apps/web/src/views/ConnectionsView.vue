@@ -5,7 +5,7 @@ import { useRouter, useRoute } from 'vue-router';
 import { Link2, KeyRound, Plug, Lock, Search } from '@lucide/vue';
 import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunker46/shared-types';
 import { api } from '@/lib/api';
-import { requestedPermissions } from '@/lib/permissions';
+import { permissionLabel, requestedPermissions } from '@/lib/permissions';
 import { useUiStore } from '@/stores/ui';
 import { useFormatting } from '@/composables/useFormatting';
 import Button from '@/components/ui/Button.vue';
@@ -93,7 +93,15 @@ const error = ref('');
 // The permissions the operator grants to the new connection. For a nostrconnect:// URI they start as
 // the ones the app asks for, so the operator sees and confirms them before anything is granted.
 const grantedPerms = ref<PermissionDescriptor[]>([...DEFAULT_CONNECTION_PERMISSIONS]);
-const appRequestsPerms = ref(false);
+const appRequestedPerms = ref<PermissionDescriptor[] | null>(null);
+// Once the operator changes the selection, a change of the URI no longer replaces it: a permission
+// they removed must not come back unnoticed.
+const permsEdited = ref(false);
+
+function editPerms(perms: PermissionDescriptor[]) {
+  grantedPerms.value = perms;
+  permsEdited.value = true;
+}
 
 const bunkerUri = ref('');
 const uriPreviewImage = ref('');
@@ -140,9 +148,10 @@ useActivityStream(() => {
 // Parse nostrconnect:// URI reactively to extract name + image
 watch(bunkerUri, (uri) => {
   uriPreviewImage.value = '';
-  const requested = requestedPermissions(uri.trim());
-  appRequestsPerms.value = requested !== null;
-  grantedPerms.value = requested ?? [...DEFAULT_CONNECTION_PERMISSIONS];
+  appRequestedPerms.value = requestedPermissions(uri.trim());
+  if (!permsEdited.value) {
+    grantedPerms.value = appRequestedPerms.value ?? [...DEFAULT_CONNECTION_PERMISSIONS];
+  }
   if (!uri.trim().startsWith('nostrconnect://')) return;
   try {
     const withoutScheme = uri.replace(/^nostrconnect:\/\//, 'http://x/');
@@ -192,7 +201,8 @@ function reset() {
   uriPreviewImage.value = '';
   creating.value = false;
   grantedPerms.value = [...DEFAULT_CONNECTION_PERMISSIONS];
-  appRequestsPerms.value = false;
+  appRequestedPerms.value = null;
+  permsEdited.value = false;
 }
 
 function enterMode(m: 'generate' | 'import') {
@@ -444,7 +454,13 @@ function statusVariant(status: string) {
         <div>
           <label class="text-sm font-medium mb-1.5 block">Permissions</label>
           <p class="text-xs text-muted-foreground mb-2">
-            <template v-if="appRequestsPerms">
+            <template v-if="permsEdited">
+              You changed these permissions, so they stay the same when the URI changes.
+              <template v-if="appRequestedPerms?.length">
+                The app asks for {{ appRequestedPerms.map(permissionLabel).join(', ') }}.
+              </template>
+            </template>
+            <template v-else-if="appRequestedPerms">
               The app asks for these permissions. Remove what you do not want to grant.
             </template>
             <template v-else>
@@ -452,7 +468,7 @@ function statusVariant(status: string) {
             </template>
             Anything the app needs beyond them is denied and shows up as a request you can approve.
           </p>
-          <PermissionPicker v-model="grantedPerms" />
+          <PermissionPicker :model-value="grantedPerms" @update:model-value="editPerms" />
         </div>
         <p v-if="error" class="text-sm text-destructive">
           {{ error }}

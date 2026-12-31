@@ -51,6 +51,39 @@ test('should show the permissions a nostrconnect:// link asks for and grant only
   ]);
 });
 
+test('should keep the chosen permissions when the URI changes, until the form is closed', async ({
+  page,
+}) => {
+  await registerAndLogin(page);
+  await page.goto('/connections');
+  const uri = (perms: string) => `nostrconnect://${'a'.repeat(64)}?secret=s&perms=${perms}`;
+  const uriInput = page.getByPlaceholder('nostrconnect://...');
+  const picked = page.getByTestId('picked-permission');
+  const openForm = () => page.getByRole('button', { name: 'Use Nostrconnect URI' }).click();
+  await openForm();
+
+  // Without a choice of the operator, the selection follows the URI.
+  await uriInput.fill(uri('nip04_decrypt'));
+  await expect(picked).toHaveText([/nip04_decrypt/]);
+  await uriInput.fill(uri('sign_event:1,nip44_decrypt'));
+  await expect(picked).toHaveText([/sign_event:1/, /nip44_decrypt/]);
+
+  // A removed permission does not come back, also when the field was empty in between.
+  await picked.filter({ hasText: 'nip44_decrypt' }).getByRole('button').click();
+  await uriInput.fill('');
+  await uriInput.fill(uri('sign_event:1,nip44_decrypt,nip44_encrypt'));
+  await expect(
+    page.getByText('The app asks for sign_event:1, nip44_decrypt, nip44_encrypt.'),
+  ).toBeVisible();
+  await expect(picked).toHaveText([/sign_event:1/]);
+
+  // The next connection starts with what its app asks for.
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await openForm();
+  await uriInput.fill(uri('nip44_decrypt'));
+  await expect(picked).toHaveText([/nip44_decrypt/]);
+});
+
 test('should approve only the permission requests that are on screen', async ({
   page,
   request,

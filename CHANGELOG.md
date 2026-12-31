@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The form for a `nostrconnect://` URI keeps the permissions you chose when the URI changes. A
+  permission you removed came back.
+
 ## [0.1.1] - 2026-12-31
 
 Fixes five security problems. Please update, and check the permissions of your existing connections.
