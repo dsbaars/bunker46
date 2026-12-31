@@ -16,28 +16,80 @@ describe.skipIf(!RUN)('lowercase_public_keys migration (DB integration)', () => 
     if (prisma) await prisma.onModuleDestroy();
   });
 
-  it('rewrites uppercase keys, except where a user has the same key twice', async () => {
+  /** Runs the migration on `[id, user, publicKey]` keys and `[id, keyId, client]` connections, oldest first. */
+  async function migrate(keys: string[][], connections: string[][] = []) {
     const sql = await readFile(new URL(MIGRATION, import.meta.url), 'utf8');
-    const rows = await prisma.$transaction(async (tx) => {
-      // A temporary table hides the real one, which other test files use at the same time.
-      await tx.$executeRawUnsafe(
-        'CREATE TEMP TABLE nsec_keys (LIKE public.nsec_keys INCLUDING ALL) ON COMMIT DROP',
-      );
-      await tx.$executeRawUnsafe(`INSERT INTO nsec_keys (id, user_id, public_key, encrypted_nsec)
-        VALUES ('upper', 'u1', 'AB01', ''), ('lower', 'u1', 'cd02', ''),
-               ('other user', 'u2', 'Ab01', ''),
-               ('twice 1', 'u3', 'EF03', ''), ('twice 2', 'u3', 'ef03', '')`);
+    return prisma.$transaction(async (tx) => {
+      // Temporary tables hide the real ones, which other test files use at the same time.
+      for (const table of ['nsec_keys', 'bunker_connections'])
+        await tx.$executeRawUnsafe(
+          `CREATE TEMP TABLE ${table} (LIKE public.${table} INCLUDING ALL) ON COMMIT DROP`,
+        );
+      for (const [i, [id, user, publicKey]] of keys.entries())
+        await tx.$executeRaw`INSERT INTO nsec_keys (id, user_id, public_key, encrypted_nsec, created_at)
+          VALUES (${id}, ${user}, ${publicKey}, '', ${new Date(i * 1000)})`;
+      for (const [i, [id, keyId, client]] of connections.entries())
+        await tx.$executeRaw`INSERT INTO bunker_connections
+          (id, user_id, nsec_key_id, client_pubkey, created_at, updated_at)
+          VALUES (${id}, 'u1', ${keyId}, ${client}, ${new Date(i * 1000)}, now())`;
       await tx.$executeRawUnsafe(sql);
-      return tx.$queryRawUnsafe<{ id: string; public_key: string }[]>(
-        'SELECT id, public_key FROM nsec_keys',
-      );
+      const keyRows = await tx.$queryRaw<{ id: string; public_key: string }[]>`
+        SELECT id, public_key FROM nsec_keys`;
+      const connectionRows = await tx.$queryRaw<{ id: string; nsec_key_id: string }[]>`
+        SELECT id, nsec_key_id FROM bunker_connections`;
+      return {
+        keys: Object.fromEntries(keyRows.map((row) => [row.id, row.public_key])),
+        connections: Object.fromEntries(connectionRows.map((row) => [row.id, row.nsec_key_id])),
+      };
     });
-    expect(Object.fromEntries(rows.map((row) => [row.id, row.public_key]))).toEqual({
+  }
+
+  it('makes one row per user and key lowercase', async () => {
+    const { keys } = await migrate([
+      ['upper', 'u1', 'AB01'],
+      ['lower', 'u1', 'cd02'],
+      ['other user', 'u2', 'Ab01'],
+      ['duplicate', 'u3', 'EF03'],
+      ['already lower', 'u3', 'ef03'],
+      ['oldest', 'u4', 'EF03'],
+      ['newer', 'u4', 'Ef03'],
+    ]);
+    expect(keys).toEqual({
       upper: 'ab01',
       lower: 'cd02',
       'other user': 'ab01',
-      'twice 1': 'EF03',
-      'twice 2': 'ef03',
+      duplicate: 'EF03',
+      'already lower': 'ef03',
+      oldest: 'ef03',
+      newer: 'Ef03',
+    });
+  });
+
+  it('moves the connections of duplicates to the lowercase row, one per app', async () => {
+    const { connections } = await migrate(
+      [
+        ['dup 1', 'u1', 'AB01'],
+        ['dup 2', 'u1', 'Ab01'],
+        ['kept', 'u1', 'ab01'],
+        ['same key of another user', 'u2', 'ab01'],
+        ['other key', 'u1', 'cd02'],
+      ],
+      [
+        ['only on dup', 'dup 1', 'app a'],
+        ['older', 'dup 1', 'app b'],
+        ['newest', 'dup 2', 'app b'],
+        ['in place', 'kept', 'app c'],
+        ['blocked', 'dup 2', 'app c'],
+        ['unrelated', 'other key', 'app a'],
+      ],
+    );
+    expect(connections).toEqual({
+      'only on dup': 'kept',
+      older: 'dup 1',
+      newest: 'kept',
+      'in place': 'kept',
+      blocked: 'dup 2',
+      unrelated: 'other key',
     });
   });
 });

@@ -267,7 +267,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       // listener with the wrong secret. The API refuses such pairs, but older rows may exist.
       if (!isKeyPair(nsecHex, publicKey)) {
         this.logger.warn(
-          `Ignoring stored key ${publicKey.slice(0, 12)}...: its secret key does not match`,
+          `Ignoring stored key ${publicKey.slice(0, 12)}...: it is not the lowercase public key of its secret key`,
         );
         continue;
       }
