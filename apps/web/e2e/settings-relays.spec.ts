@@ -46,4 +46,32 @@ testWithAuth.describe('Settings Relays', () => {
       await expect(page.getByText(/must start with wss:\/\/ or ws:\/\//)).toBeVisible();
     },
   );
+
+  testWithAuth('should remember the shared connections setting', async ({ loggedInPage: page }) => {
+    const sharing = page.getByRole('checkbox', { name: /Share relay connections between keys/ });
+    await page.goto('/settings/relays');
+    await expect(sharing).toBeChecked({ timeout: 10000 });
+
+    await sharing.uncheck();
+    await expect(page.getByText('Saved!')).toBeVisible();
+    await page.reload();
+    await expect(sharing).not.toBeChecked({ timeout: 10000 });
+
+    await sharing.check();
+    await expect(page.getByText('Saved!')).toBeVisible();
+  });
+
+  testWithAuth(
+    'should test a relay and show that it is offline',
+    async ({ loggedInPage: page }) => {
+      await page.goto('/settings/relays');
+      // `.invalid` never resolves (RFC 2606), so this needs no network.
+      await page.getByPlaceholder('wss://relay.example.com').fill('wss://relay.invalid');
+      await page.getByRole('button', { name: 'Add' }).click();
+      const row = page.getByTestId('relay-row').filter({ hasText: 'wss://relay.invalid' });
+      await expect(row.getByText('Offline')).toBeVisible({ timeout: 10000 });
+      await expect(row.getByText('Last seen online: never')).toBeVisible();
+      await expect(row.getByText('connection failed')).toBeVisible();
+    },
+  );
 });

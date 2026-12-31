@@ -7,6 +7,7 @@ import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Badge from '@/components/ui/Badge.vue';
 import PubkeyDisplay from '@/components/PubkeyDisplay.vue';
+import RelayListEditor from '@/components/RelayListEditor.vue';
 import {
   AlertDialog,
   AlertDialogContent,
@@ -44,6 +45,7 @@ onMounted(async () => {
       api.get<any>(`/connections/${route.params.id}/logs?limit=50`).catch(() => ({ data: [] })),
     ]);
     connection.value = conn;
+    relays.value = [...connection.value.relays];
     logs.value = logsRes.data || [];
   } catch {
     router.push('/connections');
@@ -147,6 +149,32 @@ async function approveAllPending() {
 async function denyAllPending() {
   await api.post(`/connections/${route.params.id}/permissions/deny`, {});
   await reloadConnection();
+}
+
+const relays = ref<string[]>([]);
+const relaysSaving = ref(false);
+const relaysSaved = ref(false);
+const relaysError = ref('');
+const relaysChanged = computed(
+  () => JSON.stringify(relays.value) !== JSON.stringify(connection.value?.relays),
+);
+
+async function saveRelays() {
+  relaysSaving.value = true;
+  relaysError.value = '';
+  try {
+    const res = await api.put<{ relays: string[] }>(`/connections/${route.params.id}/relays`, {
+      relays: relays.value,
+    });
+    connection.value.relays = res.relays;
+    relays.value = [...res.relays];
+    relaysSaved.value = true;
+    setTimeout(() => (relaysSaved.value = false), 2000);
+  } catch (err) {
+    relaysError.value = err instanceof Error ? err.message : 'Failed to save';
+  } finally {
+    relaysSaving.value = false;
+  }
 }
 
 async function toggleLogging() {
@@ -507,18 +535,28 @@ function formatTime(ts: string) {
 
         <!-- Relays -->
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Relays</h2>
-          <div v-if="connection.relays.length === 0" class="text-sm text-muted-foreground">
-            Using default relays
-          </div>
-          <div v-else class="space-y-1">
-            <div
-              v-for="relay in connection.relays"
-              :key="relay"
-              class="text-sm font-mono text-muted-foreground"
-            >
-              {{ relay }}
-            </div>
+          <h2 class="text-lg font-semibold mb-2">Relays</h2>
+          <p class="text-sm text-muted-foreground mb-4">
+            The bunker always listens on
+            <router-link to="/settings/relays" class="text-primary hover:underline"
+              >your own relays</router-link
+            >. Relays added here come on top of those, for this app. Removing one the app depends on
+            cuts it off.
+          </p>
+          <p v-if="relays.length === 0" class="text-sm text-muted-foreground mb-4">
+            Using only your own relays.
+          </p>
+          <RelayListEditor v-model="relays" :nsec-key-id="connection.nsecKeyId" />
+          <p v-if="relaysError" class="text-sm text-destructive mb-4">
+            {{ relaysError }}
+          </p>
+          <div class="flex items-center gap-3">
+            <Button :loading="relaysSaving" :disabled="!relaysChanged" @click="saveRelays">
+              {{ relaysSaved ? 'Saved!' : 'Save Relays' }}
+            </Button>
+            <Button v-if="relays.length > 0" variant="ghost" @click="relays = []">
+              Use only my own relays
+            </Button>
           </div>
         </Card>
 

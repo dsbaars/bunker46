@@ -15,6 +15,8 @@ model User {
   totpEnabled  Boolean  @default(false) @map("totp_enabled")
   dateFormat   String   @default("MM/DD/YYYY") @map("date_format")
   timeFormat   String   @default("12h") @map("time_format")
+  /// Let this user's signer keys share relay connections (relays that require a login excepted).
+  shareRelayConnections Boolean @default(true) @map("share_relay_connections")
   role         Role     @default(USER)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
@@ -177,4 +179,17 @@ model RelayConfig {
   @@unique([userId, url])
   @@index([userId])
   @@map("relay_configs")
+}
+
+/// Result of the bunker's last attempt to listen on a relay. One row per relay (normalized URL),
+/// whoever uses it: users share relay connections.
+model RelayStatus {
+  url          String    @id
+  online       Boolean
+  requiresAuth Boolean   @default(false) @map("requires_auth")
+  error        String?
+  lastCheck    DateTime  @map("last_check")
+  lastOnline   DateTime? @map("last_online")
+
+  @@map("relay_statuses")
 }

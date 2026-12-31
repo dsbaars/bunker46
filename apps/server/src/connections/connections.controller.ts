@@ -89,7 +89,8 @@ export class ConnectionsController {
   @Delete('nsec-keys/:keyId')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteNsecKey(@Req() req: AuthReq, @Param('keyId') keyId: string) {
-    await this.connectionsService.deleteNsecKey(keyId, req.user.sub);
+    const publicKey = await this.connectionsService.deleteNsecKey(keyId, req.user.sub);
+    await this.bunkerService.syncKeys([publicKey]);
   }
 
   @Get(':id')
@@ -144,11 +145,7 @@ export class ConnectionsController {
       }
     }
 
-    await this.bunkerService.ensureListeningForConnection(
-      body.nsecKeyId,
-      req.user.sub,
-      validatedRelays ?? body.relays ?? [],
-    );
+    await this.bunkerService.syncUser(req.user.sub);
 
     if (body.type === 'nostrconnect' && body.secret) {
       await this.bunkerService.sendConnectResponse(
@@ -173,6 +170,23 @@ export class ConnectionsController {
     await this.connectionsService.getConnection(id, req.user.sub);
     await this.connectionsService.setPermissions(id, body.permissions);
     return { success: true };
+  }
+
+  /** Replace the relays this connection uses on top of the user's own. */
+  @Put(':id/relays')
+  async setRelays(
+    @Req() req: AuthReq,
+    @Param('id') id: string,
+    @Body() body: { relays: string[] },
+  ) {
+    const parsed = SafeRelayUrlsSchema.safeParse(body?.relays);
+    if (!parsed.success) {
+      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid relay URLs');
+    }
+    const relays = [...new Set(parsed.data)];
+    await this.connectionsService.setRelays(id, req.user.sub, relays);
+    await this.bunkerService.syncUser(req.user.sub);
+    return { relays };
   }
 
   // Approve client-requested (pending) permissions; omit `permissions` to approve all pending.
@@ -206,7 +220,9 @@ export class ConnectionsController {
     @Body() body: { status: 'ACTIVE' | 'REVOKED' },
   ) {
     await this.connectionsService.getConnection(id, req.user.sub);
-    return this.connectionsService.updateConnectionStatus(id, body.status);
+    const conn = await this.connectionsService.updateConnectionStatus(id, body.status);
+    await this.bunkerService.syncUser(req.user.sub);
+    return conn;
   }
 
   @Patch(':id/logging')
@@ -222,5 +238,6 @@ export class ConnectionsController {
   @HttpCode(HttpStatus.NO_CONTENT)
   async remove(@Req() req: AuthReq, @Param('id') id: string) {
     await this.connectionsService.deleteConnection(id, req.user.sub);
+    await this.bunkerService.syncUser(req.user.sub);
   }
 }

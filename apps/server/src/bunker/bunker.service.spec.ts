@@ -4,6 +4,7 @@ import * as nip44 from 'nostr-tools/nip44';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { NOSTR_CONSTANTS } from '@bunker46/config';
 import { BunkerService } from './bunker.service.js';
+import type { RelayStatusService } from './relay-status.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { BunkerRpcHandler } from './bunker-rpc.handler.js';
 import type { EncryptionService } from '../common/crypto/encryption.service.js';
@@ -19,6 +20,10 @@ vi.mock('nostr-tools/pool', () => ({
   }),
   useWebSocketImplementation: vi.fn(),
 }));
+
+const relayStatus = {
+  record: vi.fn(() => Promise.resolve()),
+} as unknown as RelayStatusService;
 
 describe('BunkerService', () => {
   let service: BunkerService;
@@ -41,6 +46,7 @@ describe('BunkerService', () => {
       rpcHandler as BunkerRpcHandler,
       prisma as PrismaService,
       encryption as EncryptionService,
+      relayStatus,
       [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
     );
     await service.onModuleInit();
@@ -106,11 +112,10 @@ describe('BunkerService', () => {
     it('should stop listening when stopListeningForKey is called', async () => {
       const poolModule = await import('nostr-tools/pool');
       const closeFn = vi.fn();
-      const destroy = vi.fn();
       vi.mocked(poolModule.SimplePool).mockImplementationOnce(function (this: unknown) {
         return {
           subscribe: vi.fn().mockReturnValue({ close: closeFn }),
-          destroy,
+          destroy: vi.fn(),
           publish: vi.fn().mockResolvedValue(undefined),
         };
       });
@@ -118,6 +123,7 @@ describe('BunkerService', () => {
         rpcHandler as BunkerRpcHandler,
         prisma as PrismaService,
         encryption as EncryptionService,
+        relayStatus,
         [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
       );
       await service.onModuleInit();
@@ -126,7 +132,6 @@ describe('BunkerService', () => {
       expect(service.isListening(pubkey)).toBe(true);
       service.stopListeningForKey(pubkey);
       expect(closeFn).toHaveBeenCalled();
-      expect(destroy).toHaveBeenCalled();
       expect(service.isListening(pubkey)).toBe(false);
       await service.onModuleDestroy();
     });
@@ -151,7 +156,7 @@ describe('BunkerService', () => {
 
     /** Deliver an encrypted message through the real wire path; returns the decrypted replies. */
     async function deliver(message: unknown, publish = vi.fn(() => [Promise.resolve('ok')])) {
-      vi.spyOn(service.getPool(signer), 'publish').mockImplementation(publish);
+      vi.spyOn(service.getPool(), 'publish').mockImplementation(publish);
       const content = nip44.v2.encrypt(JSON.stringify(message), conversationKey);
       await (
         service as unknown as {
@@ -236,6 +241,7 @@ describe('BunkerService', () => {
         rpcHandler as BunkerRpcHandler,
         prisma as PrismaService,
         encryption as EncryptionService,
+        relayStatus,
         [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
       );
       await svc.onModuleInit();
