@@ -12,24 +12,41 @@ WHERE "public_key" <> lower("public_key")
       "created_at", "id"
   );
 
--- Rows still in uppercase are duplicates of a lowercase one. Move their connections there, or those
--- apps would lose the bunker. An app can have one connection per key, so if it has more, the one
--- already in place stays, else the newest moves. The duplicates themselves are kept: a migration
--- should not delete key material, and users can remove them on the Keys page.
-UPDATE "bunker_connections" AS c
-SET "nsec_key_id" = moved."kept_id"
-FROM (
-  SELECT DISTINCT ON (kept."id", dc."client_pubkey") dc."id", kept."id" AS "kept_id"
-  FROM "bunker_connections" AS dc
-  JOIN "nsec_keys" AS dup
-    ON dup."id" = dc."nsec_key_id" AND dup."public_key" <> lower(dup."public_key")
-  JOIN "nsec_keys" AS kept
-    ON kept."user_id" = dup."user_id" AND kept."public_key" = lower(dup."public_key")
-  WHERE NOT EXISTS (
-    SELECT 1
-    FROM "bunker_connections" AS existing
-    WHERE existing."nsec_key_id" = kept."id" AND existing."client_pubkey" = dc."client_pubkey"
-  )
-  ORDER BY kept."id", dc."client_pubkey", dc."created_at" DESC, dc."id"
-) AS moved
-WHERE c."id" = moved."id";
+-- Rows still in uppercase are duplicates of a lowercase one, and the bunker no longer listens for
+-- them. Move their connections to the lowercase row, or those apps would lose the bunker. An app can
+-- have one connection per key, so if it has more, the first of these goes there: active, pending,
+-- already there, newest. One that has to make way takes the place of the one that replaces it.
+-- The duplicates themselves are kept: a migration should not delete key material, and users can
+-- remove them on the Keys page.
+DO $$
+DECLARE
+  best RECORD;
+BEGIN
+  FOR best IN
+    SELECT *
+    FROM (
+      SELECT DISTINCT ON (kept."id", c."client_pubkey")
+        c."id",
+        c."client_pubkey",
+        c."nsec_key_id" AS "from_id",
+        kept."id" AS "kept_id",
+        in_place."id" AS "in_place_id"
+      FROM "bunker_connections" AS c
+      JOIN "nsec_keys" AS k ON k."id" = c."nsec_key_id"
+      JOIN "nsec_keys" AS kept
+        ON kept."user_id" = k."user_id" AND kept."public_key" = lower(k."public_key")
+      LEFT JOIN "bunker_connections" AS in_place
+        ON in_place."nsec_key_id" = kept."id" AND in_place."client_pubkey" = c."client_pubkey"
+      ORDER BY kept."id", c."client_pubkey", c."status" = 'ACTIVE' DESC,
+        c."status" = 'PENDING' DESC, k."id" = kept."id" DESC, c."created_at" DESC, c."id"
+    ) AS ranked
+    WHERE ranked."from_id" <> ranked."kept_id"
+  LOOP
+    -- The unique index on (client_pubkey, nsec_key_id) does not allow swapping them directly.
+    UPDATE "bunker_connections" SET "client_pubkey" = '' WHERE "id" = best."in_place_id";
+    UPDATE "bunker_connections" SET "nsec_key_id" = best."kept_id" WHERE "id" = best."id";
+    UPDATE "bunker_connections"
+    SET "client_pubkey" = best."client_pubkey", "nsec_key_id" = best."from_id"
+    WHERE "id" = best."in_place_id";
+  END LOOP;
+END $$;
