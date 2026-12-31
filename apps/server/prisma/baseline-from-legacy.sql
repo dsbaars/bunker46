@@ -1,16 +1,16 @@
--- Baseline: bestaande Postgres (data behouden) na oude `db push` / ontbrekende migratiebestanden.
--- Lost op: drift op relay_configs + "migrations applied but missing from local directory".
+-- Baseline: existing Postgres (keep data) after an old `db push` / missing migration files.
+-- Fixes: drift on relay_configs + "migrations applied but missing from local directory".
 --
--- Uitvoeren:
+-- Run:
 --   pnpm --filter @bunker46/server run db:baseline-legacy
--- (vanaf repo-root, met DATABASE_URL in .env; prisma draait vanuit apps/server)
+-- (from the repo root, with DATABASE_URL in .env; prisma runs from apps/server)
 --
--- Daarna staat de DB gelijk aan schema.prisma en is alleen 20260330100000_initial_schema
--- geregistreerd (via migrate resolve). Daarna: pnpm db:migrate werkt weer.
+-- Afterwards the DB matches schema.prisma and only 20260330100000_initial_schema is
+-- registered (via migrate resolve). From then on, pnpm db:migrate works again.
 
 BEGIN;
 
--- Oude shape: UNIQUE (url). Nieuwe shape: user_id + UNIQUE (user_id, url).
+-- Old shape: UNIQUE (url). New shape: user_id + UNIQUE (user_id, url).
 ALTER TABLE "relay_configs" DROP CONSTRAINT IF EXISTS "relay_configs_url_key";
 DROP INDEX IF EXISTS "relay_configs_url_key";
 
@@ -36,7 +36,7 @@ CREATE UNIQUE INDEX "relay_configs_user_id_url_key" ON "relay_configs" ("user_id
 
 CREATE INDEX IF NOT EXISTS "relay_configs_user_id_idx" ON "relay_configs" ("user_id");
 
--- Verwijder oude migratie-records die niet meer in de repo staan (veroorzaakt P3006 / drift).
+-- Delete old migration records that are no longer in the repo (they cause P3006 / drift).
 DO $$
 BEGIN
   IF to_regclass('public."_prisma_migrations"') IS NOT NULL THEN
