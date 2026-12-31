@@ -5,6 +5,7 @@ import { EventsService } from '../events/events.service.js';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
 import {
   checkPermission,
+  isEventKind,
   parsePermissionList,
   type PermissionDescriptor,
   type Nip46Request,
@@ -165,8 +166,13 @@ export class BunkerRpcHandler {
             error = 'Missing event parameter';
             break;
           }
-          const parsed = JSON.parse(eventJson);
-          eventKind = parsed.kind;
+          const kind: unknown = JSON.parse(eventJson).kind;
+          // A missing kind must not become a pending request without a kind: that means every kind.
+          if (!isEventKind(kind)) {
+            error = 'Invalid event kind';
+            break;
+          }
+          eventKind = kind;
 
           this.logger.log(
             `sign_event kind:${eventKind} from ${clientPubkey.slice(0, 12)}... (conn: ${connection.name})`,

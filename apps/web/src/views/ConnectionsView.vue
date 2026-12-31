@@ -3,13 +3,16 @@ import { ref, watch, onMounted, computed } from 'vue';
 import { useActivityStream } from '@/composables/useActivityStream';
 import { useRouter, useRoute } from 'vue-router';
 import { Link2, KeyRound, Plug, Lock, Search } from '@lucide/vue';
+import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunker46/shared-types';
 import { api } from '@/lib/api';
+import { requestedPermissions } from '@/lib/permissions';
 import { useUiStore } from '@/stores/ui';
 import { useFormatting } from '@/composables/useFormatting';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Badge from '@/components/ui/Badge.vue';
 import Input from '@/components/ui/Input.vue';
+import PermissionPicker from '@/components/PermissionPicker.vue';
 import PubkeyDisplay from '@/components/PubkeyDisplay.vue';
 
 const router = useRouter();
@@ -87,60 +90,10 @@ const generating = ref(false);
 const copied = ref(false);
 const error = ref('');
 
-// Operator-chosen permission seed for the bunker:// flow. Since the operator generates the URI, they
-// are authoritative: these become the connection's GRANTED permissions on connect (default-deny). The
-// signer gates these methods; connect/ping/get_public_key/switch_relays/logout are always available.
-type PickPerm = { method: string; kind?: number };
-const GATED_METHODS = [
-  'sign_event',
-  'nip04_encrypt',
-  'nip04_decrypt',
-  'nip44_encrypt',
-  'nip44_decrypt',
-];
-const DEFAULT_SEED: PickPerm[] = [
-  { method: 'sign_event', kind: 0 },
-  { method: 'sign_event', kind: 1 },
-  { method: 'sign_event', kind: 3 },
-  { method: 'sign_event', kind: 4 },
-  { method: 'sign_event', kind: 7 },
-];
-const seedPerms = ref<PickPerm[]>([...DEFAULT_SEED]);
-const newSeedKind = ref('');
-
-const permLabel = (p: PickPerm) => (p.kind != null ? `${p.method}:${p.kind}` : p.method);
-const isSeedAllKinds = (method: string) =>
-  seedPerms.value.some((p) => p.method === method && p.kind == null);
-
-function toggleSeedMethod(method: string) {
-  // Toggle a method-level (all-kinds) grant. Granting all kinds replaces any kind-scoped rows for it.
-  seedPerms.value = isSeedAllKinds(method)
-    ? seedPerms.value.filter((p) => p.method !== method)
-    : [...seedPerms.value.filter((p) => p.method !== method), { method }];
-}
-
-function removeSeedPerm(p: PickPerm) {
-  seedPerms.value = seedPerms.value.filter((x) => permLabel(x) !== permLabel(p));
-}
-
-// Grant every gated method for all kinds, or clear the whole selection.
-const allMethodsAllKinds = computed(() => GATED_METHODS.every((m) => isSeedAllKinds(m)));
-function grantAllSeed() {
-  seedPerms.value = GATED_METHODS.map((method) => ({ method }));
-}
-function revokeAllSeed() {
-  seedPerms.value = [];
-}
-
-function addSeedKind() {
-  const kind = Number.parseInt(newSeedKind.value, 10);
-  if (!Number.isInteger(kind) || kind < 0) return;
-  const exists = seedPerms.value.some(
-    (p) => p.method === 'sign_event' && (p.kind == null || p.kind === kind),
-  );
-  if (!exists) seedPerms.value = [...seedPerms.value, { method: 'sign_event', kind }];
-  newSeedKind.value = '';
-}
+// The permissions the operator grants to the new connection. For a nostrconnect:// URI they start as
+// the ones the app asks for, so the operator sees and confirms them before anything is granted.
+const grantedPerms = ref<PermissionDescriptor[]>([...DEFAULT_CONNECTION_PERMISSIONS]);
+const appRequestsPerms = ref(false);
 
 const bunkerUri = ref('');
 const uriPreviewImage = ref('');
@@ -187,6 +140,9 @@ useActivityStream(() => {
 // Parse nostrconnect:// URI reactively to extract name + image
 watch(bunkerUri, (uri) => {
   uriPreviewImage.value = '';
+  const requested = requestedPermissions(uri.trim());
+  appRequestsPerms.value = requested !== null;
+  grantedPerms.value = requested ?? [...DEFAULT_CONNECTION_PERMISSIONS];
   if (!uri.trim().startsWith('nostrconnect://')) return;
   try {
     const withoutScheme = uri.replace(/^nostrconnect:\/\//, 'http://x/');
@@ -235,8 +191,8 @@ function reset() {
   bunkerUri.value = '';
   uriPreviewImage.value = '';
   creating.value = false;
-  seedPerms.value = [...DEFAULT_SEED];
-  newSeedKind.value = '';
+  grantedPerms.value = [...DEFAULT_CONNECTION_PERMISSIONS];
+  appRequestsPerms.value = false;
 }
 
 function enterMode(m: 'generate' | 'import') {
@@ -259,7 +215,7 @@ async function generateBunkerUri() {
     const res = await api.post<{ uri: string }>('/bunker/generate-bunker-uri', {
       nsecKeyId: selectedKeyId.value,
       name: connectionName.value || undefined,
-      permissions: seedPerms.value,
+      permissions: grantedPerms.value,
     });
     generatedUri.value = res.uri;
   } catch (err) {
@@ -281,7 +237,7 @@ async function importConnection() {
   error.value = '';
 
   try {
-    const parsed = await api.post<any>('/bunker/parse-uri', { uri: bunkerUri.value });
+    const parsed = await api.post<any>('/bunker/parse-uri', { uri: bunkerUri.value.trim() });
     if (parsed.type === 'invalid') {
       error.value = parsed.error || 'Invalid URI';
       return;
@@ -300,7 +256,7 @@ async function importConnection() {
       relays: parsed.relays || [],
       secret: parsed.secret,
       remotePubkey: parsed.type === 'bunker' ? parsed.pubkey : undefined,
-      perms: parsed.perms,
+      permissions: grantedPerms.value,
       type: parsed.type,
     });
 
@@ -383,90 +339,7 @@ function statusVariant(status: string) {
             switch_relays and logout are always available.
           </p>
 
-          <div v-if="seedPerms.length" class="flex flex-wrap gap-2 mb-3">
-            <span
-              v-for="perm in seedPerms"
-              :key="permLabel(perm)"
-              class="inline-flex items-center gap-1 text-xs font-mono px-2 py-1 rounded bg-primary/10 text-primary"
-            >
-              {{ permLabel(perm) }}
-              <button
-                class="hover:text-destructive cursor-pointer"
-                title="Remove"
-                @click="removeSeedPerm(perm)"
-              >
-                ×
-              </button>
-            </span>
-          </div>
-          <p v-else class="text-xs text-muted-foreground mb-3">
-            No permissions selected — the connection starts able to do nothing until you grant some.
-          </p>
-
-          <div class="rounded-lg border border-border divide-y divide-border/50">
-            <!-- Master toggle: grant every gated method (all kinds) at once, or clear all. -->
-            <div class="flex items-center justify-between px-3 py-2 bg-muted/30">
-              <span class="text-sm font-medium">All permissions</span>
-              <button
-                type="button"
-                :class="[
-                  'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
-                  allMethodsAllKinds ? 'bg-primary' : 'bg-muted',
-                ]"
-                :title="allMethodsAllKinds ? 'Clear all' : 'Grant all (all kinds)'"
-                @click="allMethodsAllKinds ? revokeAllSeed() : grantAllSeed()"
-              >
-                <span
-                  :class="[
-                    'absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform',
-                    allMethodsAllKinds ? 'left-6' : 'left-0.5',
-                  ]"
-                />
-              </button>
-            </div>
-            <div
-              v-for="method in GATED_METHODS"
-              :key="method"
-              class="flex items-center justify-between px-3 py-2"
-            >
-              <span class="text-sm font-mono">
-                {{ method }}
-                <span v-if="method === 'sign_event'" class="text-xs text-muted-foreground ml-1"
-                  >all kinds</span
-                >
-              </span>
-              <button
-                type="button"
-                :class="[
-                  'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
-                  isSeedAllKinds(method) ? 'bg-primary' : 'bg-muted',
-                ]"
-                :title="isSeedAllKinds(method) ? 'Remove (all kinds)' : 'Allow all kinds'"
-                @click="toggleSeedMethod(method)"
-              >
-                <span
-                  :class="[
-                    'absolute top-0.5 w-5 h-5 rounded-full bg-white transition-transform',
-                    isSeedAllKinds(method) ? 'left-6' : 'left-0.5',
-                  ]"
-                />
-              </button>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2 mt-3">
-            <Input
-              v-model="newSeedKind"
-              type="number"
-              min="0"
-              placeholder="sign_event kind, e.g. 30078"
-              class="flex-1 font-mono text-sm"
-              @keyup.enter="addSeedKind"
-            />
-            <Button variant="ghost" :disabled="!newSeedKind" @click="addSeedKind">
-              Add kind
-            </Button>
-          </div>
+          <PermissionPicker v-model="grantedPerms" />
         </div>
 
         <p v-if="nsecKeys.length === 0" class="text-sm text-muted-foreground">
@@ -567,6 +440,19 @@ function statusVariant(status: string) {
         <div>
           <label class="text-sm font-medium mb-1.5 block">Connection Name</label>
           <Input v-model="connectionName" placeholder="e.g. My App" />
+        </div>
+        <div>
+          <label class="text-sm font-medium mb-1.5 block">Permissions</label>
+          <p class="text-xs text-muted-foreground mb-2">
+            <template v-if="appRequestsPerms">
+              The app asks for these permissions. Remove what you do not want to grant.
+            </template>
+            <template v-else>
+              The app does not ask for specific permissions, so these are the defaults.
+            </template>
+            Anything the app needs beyond them is denied and shows up as a request you can approve.
+          </p>
+          <PermissionPicker v-model="grantedPerms" />
         </div>
         <p v-if="error" class="text-sm text-destructive">
           {{ error }}

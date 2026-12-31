@@ -2,6 +2,7 @@
 import { ref, onMounted, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { api } from '@/lib/api';
+import { permissionLabel } from '@/lib/permissions';
 import { useFormatting } from '@/composables/useFormatting';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
@@ -61,10 +62,6 @@ const pendingPerms = computed<Perm[]>(() =>
   ((connection.value?.permissions ?? []) as Perm[]).filter((p) => !p.allowed),
 );
 
-function permLabel(p: Perm) {
-  return p.kind != null ? `${p.method}:${p.kind}` : p.method;
-}
-
 // A method-level grant (no kind) authorizes every kind for that method. The toggle reflects ONLY this
 // all-kinds state — a connection that has just kind-scoped grants (e.g. sign_event:1) shows the toggle
 // OFF, so the control never overstates what is allowed. The specific kinds appear as chips above.
@@ -116,7 +113,7 @@ async function grantKind(method: string, kindStr: string) {
 }
 
 async function revokePerm(perm: Perm) {
-  await setGranted(grantedPerms.value.filter((p) => permLabel(p) !== permLabel(perm)));
+  await setGranted(grantedPerms.value.filter((p) => permissionLabel(p) !== permissionLabel(perm)));
 }
 
 async function grantAll() {
@@ -141,8 +138,11 @@ async function denyPerm(perm: Perm) {
   await reloadConnection();
 }
 
+// Send the requests that are on screen: the app may have added others since they were loaded.
 async function approveAllPending() {
-  await api.post(`/connections/${route.params.id}/permissions/approve`, {});
+  await api.post(`/connections/${route.params.id}/permissions/approve`, {
+    permissions: pendingPerms.value.map(wirePerm),
+  });
   await reloadConnection();
 }
 
@@ -365,10 +365,10 @@ function formatTime(ts: string) {
           <div class="space-y-1">
             <div
               v-for="perm in pendingPerms"
-              :key="permLabel(perm)"
+              :key="permissionLabel(perm)"
               class="flex items-center justify-between py-1"
             >
-              <span class="text-sm font-mono">{{ permLabel(perm) }}</span>
+              <span class="text-sm font-mono">{{ permissionLabel(perm) }}</span>
               <div class="flex gap-1">
                 <button
                   class="text-xs px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
@@ -403,10 +403,10 @@ function formatTime(ts: string) {
           <div class="flex flex-wrap gap-2">
             <span
               v-for="perm in grantedPerms"
-              :key="permLabel(perm)"
+              :key="permissionLabel(perm)"
               class="inline-flex items-center gap-1 text-xs font-mono px-2 py-1 rounded bg-primary/10 text-primary"
             >
-              {{ permLabel(perm) }}
+              {{ permissionLabel(perm) }}
               <button
                 class="hover:text-destructive cursor-pointer"
                 title="Revoke"

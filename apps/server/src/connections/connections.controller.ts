@@ -22,6 +22,7 @@ import { ConnectionsService } from './connections.service.js';
 import { BunkerService } from '../bunker/bunker.service.js';
 import {
   parsePermissionList,
+  PermissionDescriptorsSchema,
   SafeRelayUrlsSchema,
   type PermissionDescriptor,
 } from '@bunker46/shared-types';
@@ -110,10 +111,19 @@ export class ConnectionsController {
       relays?: string[];
       secret?: string;
       remotePubkey?: string;
+      /** Permissions the operator confirmed. These are granted. */
+      permissions?: unknown;
+      /** Permissions the app asks for. Without `permissions` they await the operator's approval. */
       perms?: string;
       type?: 'nostrconnect' | 'bunker';
     },
   ) {
+    let permissions: PermissionDescriptor[] | undefined;
+    if (body.permissions !== undefined) {
+      const parsed = PermissionDescriptorsSchema.safeParse(body.permissions);
+      if (!parsed.success) throw new BadRequestException('Invalid permissions');
+      permissions = parsed.data;
+    }
     let validatedRelays: string[] | undefined;
     if (body.relays != null && body.relays.length > 0) {
       const parsed = SafeRelayUrlsSchema.safeParse(body.relays);
@@ -129,20 +139,13 @@ export class ConnectionsController {
       body.nsecKeyId,
       body.clientPubkey,
       { ...body, relays: validatedRelays ?? body.relays },
+      permissions,
     );
 
-    if (body.perms) {
-      try {
-        const permissions = parsePermissionList(body.perms);
-        // Only override the seeded default permissions when an explicit, non-empty set was supplied;
-        // an empty/invalid perms string leaves the conservative defaults in place (not a locked-out
-        // connection under the default-deny handler).
-        if (permissions.length > 0) {
-          await this.connectionsService.setPermissions(conn.id, permissions);
-        }
-      } catch {
-        // Invalid perms string - continue with the seeded default permissions
-      }
+    // `perms` comes from the app's nostrconnect:// URI, so like the perms of a connect request it is a
+    // request, not a grant.
+    if (!permissions && typeof body.perms === 'string') {
+      await this.connectionsService.requestPermissions(conn.id, parsePermissionList(body.perms));
     }
 
     await this.bunkerService.syncUser(req.user.sub);
@@ -189,15 +192,20 @@ export class ConnectionsController {
     return { relays };
   }
 
-  // Approve client-requested (pending) permissions; omit `permissions` to approve all pending.
+  // Approve the listed client-requested (pending) permissions. There is no "approve all": the client
+  // may have added requests since the operator loaded the list.
   @Post(':id/permissions/approve')
   @HttpCode(HttpStatus.OK)
   async approvePermissionRequests(
     @Req() req: AuthReq,
     @Param('id') id: string,
-    @Body() body: { permissions?: PermissionDescriptor[] },
+    @Body() body: { permissions?: unknown },
   ) {
-    await this.connectionsService.approveRequests(id, req.user.sub, body?.permissions);
+    const parsed = PermissionDescriptorsSchema.min(1).safeParse(body?.permissions);
+    if (!parsed.success) {
+      throw new BadRequestException('permissions must list the requests to approve');
+    }
+    await this.connectionsService.approveRequests(id, req.user.sub, parsed.data);
     return { success: true };
   }
 

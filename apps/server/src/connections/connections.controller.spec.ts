@@ -25,6 +25,68 @@ describe('ConnectionsController', () => {
     });
   });
 
+  describe('permissions', () => {
+    const req = { user: { sub: 'user-1' } } as never;
+    const service = {
+      createConnection: vi.fn().mockResolvedValue({ id: 'conn-1' }),
+      requestPermissions: vi.fn(),
+      setPermissions: vi.fn(),
+      approveRequests: vi.fn(),
+      getConnection: vi.fn(),
+    };
+    const controller = new ConnectionsController(service as never, { syncUser: vi.fn() } as never);
+    const create = (body: { permissions?: unknown; perms?: string }) =>
+      controller.create(req, { nsecKeyId: 'key-1', clientPubkey: 'client', ...body });
+    const seed = () => service.createConnection.mock.calls[0]?.[4];
+
+    beforeEach(() => vi.clearAllMocks());
+
+    it.each([[[]], [[{ method: 'sign_event', kind: 1 }, { method: 'nip44_decrypt' }]]])(
+      'should grant exactly the permissions the operator confirmed: %j',
+      async (permissions) => {
+        await create({ permissions, perms: 'nip04_decrypt' });
+        expect(seed()).toEqual(permissions);
+        expect(service.requestPermissions).not.toHaveBeenCalled();
+      },
+    );
+
+    it('should only request the permissions from the app when the operator confirmed none', async () => {
+      await create({ perms: 'sign_event,nip44_decrypt,unknown' });
+      expect(seed()).toBeUndefined();
+      expect(service.requestPermissions).toHaveBeenCalledWith('conn-1', [
+        { method: 'sign_event' },
+        { method: 'nip44_decrypt' },
+      ]);
+      expect(service.setPermissions).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      { permissions: null },
+      { permissions: 'sign_event' },
+      { permissions: [{ method: 'unknown' }] },
+      { permissions: [{ method: 'sign_event', kind: null }] },
+    ])('should answer 400 to %j without creating a connection', async (body) => {
+      await expect(create(body)).rejects.toThrow(BadRequestException);
+      expect(service.createConnection).not.toHaveBeenCalled();
+    });
+
+    it('should approve the listed requests', async () => {
+      const permissions = [{ method: 'sign_event', kind: 1 }, { method: 'nip44_decrypt' }];
+      await controller.approvePermissionRequests(req, 'conn-1', { permissions });
+      expect(service.approveRequests).toHaveBeenCalledWith('conn-1', 'user-1', permissions);
+    });
+
+    it.each([undefined, {}, { permissions: [] }, { permissions: [{ method: 'unknown' }] }])(
+      'should answer 400 when asked to approve %j',
+      async (body) => {
+        await expect(
+          controller.approvePermissionRequests(req, 'conn-1', body as never),
+        ).rejects.toThrow(BadRequestException);
+        expect(service.approveRequests).not.toHaveBeenCalled();
+      },
+    );
+  });
+
   describe('key labels', () => {
     const req = { user: { sub: 'user-1' } } as never;
     const service = { addNsecKey: vi.fn(), updateNsecKeyLabel: vi.fn() };
