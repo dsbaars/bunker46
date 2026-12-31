@@ -4,6 +4,7 @@ import * as nip44 from 'nostr-tools/nip44';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { NOSTR_CONSTANTS } from '@bunker46/config';
 import { BunkerService } from './bunker.service.js';
+import type { RelayStatusService } from './relay-status.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { BunkerRpcHandler } from './bunker-rpc.handler.js';
 import type { EncryptionService } from '../common/crypto/encryption.service.js';
@@ -19,6 +20,10 @@ vi.mock('nostr-tools/pool', () => ({
   }),
   useWebSocketImplementation: vi.fn(),
 }));
+
+const relayStatus = {
+  record: vi.fn(() => Promise.resolve()),
+} as unknown as RelayStatusService;
 
 describe('BunkerService', () => {
   let service: BunkerService;
@@ -41,6 +46,7 @@ describe('BunkerService', () => {
       rpcHandler as BunkerRpcHandler,
       prisma as PrismaService,
       encryption as EncryptionService,
+      relayStatus,
       [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
     );
     await service.onModuleInit();
@@ -117,6 +123,7 @@ describe('BunkerService', () => {
         rpcHandler as BunkerRpcHandler,
         prisma as PrismaService,
         encryption as EncryptionService,
+        relayStatus,
         [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
       );
       await service.onModuleInit();
@@ -234,6 +241,7 @@ describe('BunkerService', () => {
         rpcHandler as BunkerRpcHandler,
         prisma as PrismaService,
         encryption as EncryptionService,
+        relayStatus,
         [...NOSTR_CONSTANTS.DEFAULT_RELAYS],
       );
       await svc.onModuleInit();

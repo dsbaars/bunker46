@@ -180,3 +180,16 @@ model RelayConfig {
   @@index([userId])
   @@map("relay_configs")
 }
+
+/// Result of the bunker's last attempt to listen on a relay. One row per relay (normalized URL),
+/// whoever uses it: users share relay connections.
+model RelayStatus {
+  url          String    @id
+  online       Boolean
+  requiresAuth Boolean   @default(false) @map("requires_auth")
+  error        String?
+  lastCheck    DateTime  @map("last_check")
+  lastOnline   DateTime? @map("last_online")
+
+  @@map("relay_statuses")
+}

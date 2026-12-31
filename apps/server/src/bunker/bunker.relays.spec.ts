@@ -1,100 +1,34 @@
-import { once } from 'node:events';
-import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { bytesToHex } from '@noble/hashes/utils.js';
 import * as nip44 from 'nostr-tools/nip44';
-import {
-  finalizeEvent,
-  generateSecretKey,
-  getPublicKey,
-  verifyEvent,
-  type Event,
-} from 'nostr-tools/pure';
-import { WebSocketServer, type WebSocket } from 'ws';
+import { finalizeEvent, verifyEvent } from 'nostr-tools/pure';
 import { BunkerService } from './bunker.service.js';
+import type { RelayStatusService } from './relay-status.service.js';
+import { makeKey, TestRelay } from '../../test/test-relay.js';
 import type { BunkerRpcHandler } from './bunker-rpc.handler.js';
 import type { EncryptionService } from '../common/crypto/encryption.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 
-type Client = { socket: WebSocket; authedAs?: string; subs: Map<string, string> };
+// The SSRF filter rejects ws://127.0.0.1, where the test relays run.
+vi.mock('@bunker46/shared-types', async (original) => ({
+  ...(await original<typeof import('@bunker46/shared-types')>()),
+  SafeRelayUrlSchema: { safeParse: () => ({ success: true }) },
+}));
 
-/** Minimal in-process relay. With `strict`, a connection may only act as the pubkey it logged in as. */
-class TestRelay {
-  readonly server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
-  readonly clients = new Set<Client>();
-  readonly published: Event[] = [];
-  readonly auths: Event[] = [];
-
-  constructor(private readonly strict: boolean) {
-    this.server.on('connection', (socket) => {
-      const client: Client = { socket, subs: new Map() };
-      this.clients.add(client);
-      socket.on('close', () => this.clients.delete(client));
-      socket.on('message', (raw) => this.onMessage(client, JSON.parse(String(raw))));
-      send(socket, ['AUTH', 'challenge']);
-    });
-  }
-
-  get url() {
-    return `ws://127.0.0.1:${(this.server.address() as AddressInfo).port}`;
-  }
-
-  subscriptions(pubkey: string) {
-    return [...this.clients].flatMap((c) => [...c.subs.values()]).filter((p) => p === pubkey);
-  }
-
-  deliver(event: Event) {
-    const to = event.tags.find(([t]) => t === 'p')?.[1];
-    for (const { socket, subs } of this.clients)
-      for (const [id, pubkey] of subs) if (pubkey === to) send(socket, ['EVENT', id, event]);
-  }
-
-  /** End a pubkey's subscriptions while its connection stays open. */
-  endSubscriptions(pubkey: string) {
-    for (const { socket, subs } of this.clients)
-      for (const [id, p] of subs)
-        if (p === pubkey) {
-          subs.delete(id);
-          send(socket, ['CLOSED', id, 'error: shutting down idle subscription']);
-        }
-  }
-
-  private onMessage(client: Client, [type, arg, filter]: [string, never, never]) {
-    const allowed = (pubkey: string) => !this.strict || client.authedAs === pubkey;
-    if (type === 'AUTH') {
-      const event = arg as Event;
-      this.auths.push(event);
-      client.authedAs = event.pubkey;
-      send(client.socket, ['OK', event.id, true, '']);
-    } else if (type === 'REQ') {
-      const pubkey = (filter as { '#p': string[] })['#p'][0]!;
-      if (!allowed(pubkey)) return send(client.socket, ['CLOSED', arg, 'auth-required: log in']);
-      client.subs.set(arg, pubkey);
-      send(client.socket, ['EOSE', arg]);
-    } else if (type === 'CLOSE') {
-      client.subs.delete(arg);
-    } else if (type === 'EVENT') {
-      const event = arg as Event;
-      const ok = allowed(event.pubkey);
-      if (ok) this.published.push(event);
-      send(client.socket, ['OK', event.id, ok, ok ? '' : 'auth-required: log in']);
-    }
-  }
-
-  async close() {
-    for (const { socket } of this.clients) socket.terminate();
-    this.server.close();
-    await once(this.server, 'close');
-  }
-}
-
-function send(socket: WebSocket, message: unknown[]) {
-  socket.send(JSON.stringify(message));
-}
-
-function makeKey() {
-  const sk = generateSecretKey();
-  return { sk, hex: bytesToHex(sk), pubkey: getPublicKey(sk) };
+/** A row of `nsec_keys` with what the service selects along with it. */
+function keyRow(
+  key: { pubkey: string; hex: string },
+  options: { userId?: string; relays?: string[]; own?: string[]; share?: boolean } = {},
+) {
+  return {
+    userId: options.userId ?? 'u1',
+    publicKey: key.pubkey,
+    encryptedNsec: key.hex,
+    connections: [{ relays: options.relays ?? [] }],
+    user: {
+      shareRelayConnections: options.share ?? true,
+      relayConfigs: (options.own ?? []).map((url) => ({ url })),
+    },
+  };
 }
 
 describe('BunkerService relay connections', () => {
@@ -102,12 +36,19 @@ describe('BunkerService relay connections', () => {
   let service: BunkerService;
   const handleRequest = vi.fn();
   const findFirst = vi.fn();
-  const findMany = vi.fn();
+  const record = vi.fn();
+  let stored: ReturnType<typeof keyRow>[] = [];
+  const findMany = vi.fn(
+    async ({ where }: { where?: { userId?: string; publicKey?: { in: string[] } } }) =>
+      stored.filter(
+        (row) =>
+          (!where?.userId || row.userId === where.userId) &&
+          (!where?.publicKey || where.publicKey.in.includes(row.publicKey)),
+      ),
+  );
 
   async function start(strict: boolean, extraRelays: string[] = []) {
-    relay = new TestRelay(strict);
-    await once(relay.server, 'listening');
-    // Passed as default relays: SafeRelayUrlSchema rejects ws://127.0.0.1 as a per-key relay.
+    relay = await TestRelay.start(strict);
     service = new BunkerService(
       { handleRequest } as unknown as BunkerRpcHandler,
       {
@@ -115,6 +56,7 @@ describe('BunkerService relay connections', () => {
         relayConfig: { findMany: vi.fn().mockResolvedValue([]) },
       } as unknown as PrismaService,
       { decrypt: (value: string) => value } as unknown as EncryptionService,
+      { record } as unknown as RelayStatusService,
       [relay.url, ...extraRelays],
     );
   }
@@ -141,7 +83,9 @@ describe('BunkerService relay connections', () => {
   beforeEach(() => {
     handleRequest.mockReset().mockResolvedValue({ id: '1', result: 'pong' });
     findFirst.mockReset();
-    findMany.mockReset();
+    findMany.mockClear();
+    record.mockReset().mockResolvedValue(undefined);
+    stored = [];
   });
 
   afterEach(async () => {
@@ -274,14 +218,21 @@ describe('BunkerService relay connections', () => {
     const [a, b, other] = [makeKey(), makeKey(), makeKey()];
     for (const k of [a, b, other]) service.startListeningForKey(k.pubkey, k.hex, []);
     await subscribed(a.pubkey, b.pubkey, other.pubkey);
-    findMany.mockResolvedValue([{ publicKey: a.pubkey }, { publicKey: b.pubkey }]);
+    const store = (share: boolean) => {
+      stored = [
+        keyRow(a, { share }),
+        keyRow(b, { share }),
+        keyRow(other, { userId: 'u2', share: true }),
+      ];
+    };
     const perConnection = () => [...relay.clients].map((c) => c.subs.size).sort((x, y) => x - y);
 
-    await service.setConnectionSharing('u1', false);
+    store(false);
+    await service.syncUser('u1');
     await vi.waitFor(() => expect(perConnection()).toEqual([1, 1, 1]));
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: 'u1' } }));
 
-    await service.setConnectionSharing('u1', true);
+    store(true);
+    await service.syncUser('u1');
     // The two connections left behind carry nothing and close after the pool's idle timeout.
     await vi.waitFor(() => expect(perConnection()).toEqual([0, 0, 3]));
 
@@ -311,8 +262,7 @@ describe('BunkerService relay connections', () => {
   });
 
   it('handles a request delivered by several relays once', async () => {
-    const second = new TestRelay(false);
-    await once(second.server, 'listening');
+    const second = await TestRelay.start(false);
     try {
       await start(false, [second.url]);
       const signer = makeKey();
@@ -331,5 +281,167 @@ describe('BunkerService relay connections', () => {
       await service.onModuleDestroy();
       await second.close();
     }
+  });
+
+  describe('applying stored changes', () => {
+    let second: TestRelay;
+    beforeEach(async () => {
+      second = await TestRelay.start(false);
+    });
+    afterEach(async () => {
+      await service.onModuleDestroy();
+      await second.close();
+    });
+    const onSecond = (pubkey: string, count: number) =>
+      vi.waitFor(() => expect(second.subscriptions(pubkey)).toHaveLength(count));
+
+    it('starts and stops listening on relays of a connection', async () => {
+      await start(false);
+      const key = makeKey();
+      stored = [keyRow(key)];
+      await service.syncUser('u1');
+      await subscribed(key.pubkey);
+      const [client] = relay.clients;
+      const [subscription] = client!.subs.keys();
+
+      stored = [keyRow(key, { relays: [second.url] })];
+      await service.syncUser('u1');
+      await onSecond(key.pubkey, 1);
+
+      stored = [keyRow(key)];
+      await service.syncUser('u1');
+      await onSecond(key.pubkey, 0);
+      // The relay that stayed kept its subscription all along.
+      expect([...client!.subs.keys()]).toEqual([subscription]);
+    });
+
+    it('closes the logged-in connection to a relay that is no longer used', async () => {
+      await start(true);
+      const key = makeKey();
+      stored = [keyRow(key)];
+      await service.syncUser('u1');
+      await subscribed(key.pubkey);
+      stored = [keyRow(key, { own: [second.url] })];
+      await service.syncUser('u1');
+      await onSecond(key.pubkey, 1);
+      await vi.waitFor(() => expect(relay.subscriptions(key.pubkey)).toEqual([]));
+    });
+
+    it('keeps the relays of every user that holds the same key', async () => {
+      await start(false);
+      const key = makeKey();
+      stored = [keyRow(key), keyRow(key, { userId: 'u2', own: [second.url] })];
+      await service.syncUser('u1');
+      await subscribed(key.pubkey);
+      await onSecond(key.pubkey, 1);
+    });
+
+    it('stops listening for a deleted key', async () => {
+      await start(false);
+      const key = makeKey();
+      stored = [keyRow(key)];
+      await service.syncKeys();
+      await subscribed(key.pubkey);
+      stored = [];
+      await service.syncKeys([key.pubkey]);
+      expect(service.isListening(key.pubkey)).toBe(false);
+      await vi.waitFor(() => expect(relay.subscriptions(key.pubkey)).toEqual([]));
+    });
+
+    it('ends with the last change when changes follow each other quickly', async () => {
+      await start(false);
+      const key = makeKey();
+      stored = [keyRow(key, { relays: [second.url] })];
+      // The first read is slow and still sees the old relays.
+      const old = stored;
+      findMany
+        .mockResolvedValueOnce(old)
+        .mockImplementationOnce(() => new Promise((resolve) => setTimeout(() => resolve(old), 50)));
+      const first = service.syncUser('u1');
+      await vi.waitFor(() => expect(findMany).toHaveBeenCalledTimes(2));
+      stored = [keyRow(key)];
+      await Promise.all([first, service.syncUser('u1')]);
+      await subscribed(key.pubkey);
+      await onSecond(key.pubkey, 0);
+    });
+
+    it('drops the relays of a connection that logged out, after replying', async () => {
+      await start(false);
+      const key = makeKey();
+      stored = [keyRow(key, { relays: [second.url] })];
+      await service.syncUser('u1');
+      await subscribed(key.pubkey);
+      await onSecond(key.pubkey, 1);
+      handleRequest.mockResolvedValue({
+        id: '1',
+        result: 'ack',
+        afterReply: async () => void (stored = [keyRow(key)]),
+      });
+      second.deliver(ping(key.pubkey));
+      await vi.waitFor(() => expect(second.published).toHaveLength(1));
+      await onSecond(key.pubkey, 0);
+    });
+  });
+
+  describe('relay status', () => {
+    const checkOf = (url: string) =>
+      (record.mock.calls.at(-1)?.[0] as { url: string }[]).find((c) => c.url === `${url}/`);
+
+    it('reports a relay the bunker listens on as online', async () => {
+      await start(false);
+      const key = makeKey();
+      service.startListeningForKey(key.pubkey, key.hex, []);
+      await subscribed(key.pubkey);
+      await vi.waitFor(() => {
+        runWatchdog();
+        expect(checkOf(relay.url)).toEqual({
+          url: `${relay.url}/`,
+          online: true,
+          requiresAuth: false,
+          error: null,
+        });
+      });
+    });
+
+    it('reports a required login', async () => {
+      await start(true);
+      const key = makeKey();
+      service.startListeningForKey(key.pubkey, key.hex, []);
+      await subscribed(key.pubkey);
+      await vi.waitFor(() => {
+        runWatchdog();
+        expect(checkOf(relay.url)).toMatchObject({ online: true, requiresAuth: true });
+      });
+    });
+
+    it('reports why a relay refused the subscription', async () => {
+      await start(false);
+      relay.refuse = 'restricted: not on the list';
+      const key = makeKey();
+      service.startListeningForKey(key.pubkey, key.hex, []);
+      await vi.waitFor(() => {
+        runWatchdog();
+        expect(checkOf(relay.url)).toMatchObject({
+          online: false,
+          error: 'restricted: not on the list',
+        });
+      });
+    });
+
+    it('reports a relay that cannot be reached', async () => {
+      const gone = await TestRelay.start(false);
+      const { url } = gone;
+      await gone.close();
+      await start(false, [url]);
+      const key = makeKey();
+      service.startListeningForKey(key.pubkey, key.hex, []);
+      await vi.waitFor(() => {
+        runWatchdog();
+        expect(checkOf(url)).toMatchObject({ online: false, error: 'connection failed' });
+        expect(checkOf(relay.url)).toMatchObject({ online: true });
+      });
+      // Let the watchdog's last attempt fail; tearing down a connecting socket makes `ws` throw.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
   });
 });

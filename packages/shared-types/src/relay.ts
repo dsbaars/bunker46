@@ -64,3 +64,16 @@ export const SafeRelayUrlsSchema = z.array(SafeRelayUrlSchema);
 
 export type SafeRelayUrl = z.infer<typeof SafeRelayUrlSchema>;
 export type SafeRelayUrls = z.infer<typeof SafeRelayUrlsSchema>;
+
+/** What the bunker last found when it tried to listen on a relay. */
+export interface RelayStatusDto {
+  url: string;
+  /** Whether it could listen there; null while the relay has not been checked yet. */
+  online: boolean | null;
+  /** The relay requires a NIP-42 login. */
+  requiresAuth: boolean;
+  error: string | null;
+  lastCheck: string | null;
+  /** Last time the bunker could listen there. */
+  lastOnline: string | null;
+}

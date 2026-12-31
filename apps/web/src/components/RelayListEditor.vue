@@ -1,0 +1,123 @@
+<script setup lang="ts">
+import { ref } from 'vue';
+import type { RelayStatusDto } from '@bunker46/shared-types';
+import { useFormatting } from '@/composables/useFormatting';
+import { useRelayStatus } from '@/composables/useRelayStatus';
+import Badge from '@/components/ui/Badge.vue';
+import Button from '@/components/ui/Button.vue';
+import Input from '@/components/ui/Input.vue';
+
+const relays = defineModel<string[]>({ required: true });
+const props = defineProps<{
+  /** Relays to mark as default. */
+  defaults?: string[];
+  /** Key to test relays with; the server picks one when omitted. */
+  nsecKeyId?: string;
+}>();
+
+const { statuses, testing, test } = useRelayStatus();
+const { formatDateTime } = useFormatting();
+const newRelay = ref('');
+const error = ref('');
+
+function addRelay() {
+  const url = newRelay.value.trim();
+  if (!url) return;
+  if (!url.startsWith('wss://') && !url.startsWith('ws://')) {
+    error.value = 'Relay URL must start with wss:// or ws://';
+    return;
+  }
+  if (relays.value.includes(url)) {
+    error.value = 'Relay already in list';
+    return;
+  }
+  error.value = '';
+  relays.value = [...relays.value, url];
+  newRelay.value = '';
+  void test(url, props.nsecKeyId);
+}
+
+function removeRelay(url: string) {
+  relays.value = relays.value.filter((r) => r !== url);
+}
+
+function statusLabel(status?: RelayStatusDto) {
+  if (status?.online == null) return 'Not checked';
+  if (!status.online) return 'Offline';
+  return status.requiresAuth ? 'Online (login)' : 'Online';
+}
+
+function statusVariant(status?: RelayStatusDto) {
+  if (status?.online == null) return 'secondary' as const;
+  return status.online ? ('success' as const) : ('destructive' as const);
+}
+</script>
+
+<template>
+  <div>
+    <div v-if="relays.length > 0" class="space-y-2 mb-4">
+      <div
+        v-for="relay in relays"
+        :key="relay"
+        class="py-2 px-3 rounded-lg bg-muted/30 border border-border/50"
+        data-testid="relay-row"
+      >
+        <div class="flex items-center justify-between flex-wrap gap-x-3 gap-y-1">
+          <span class="text-sm font-mono break-all">{{ relay }}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <Badge v-if="defaults?.includes(relay)" variant="secondary" class="text-xs">
+              default
+            </Badge>
+            <Badge :variant="statusVariant(statuses[relay])" class="text-xs">
+              {{ testing[relay] ? 'Testing…' : statusLabel(statuses[relay]) }}
+            </Badge>
+            <button
+              type="button"
+              class="text-xs text-primary hover:underline cursor-pointer disabled:opacity-40"
+              :disabled="testing[relay]"
+              @click="test(relay, nsecKeyId)"
+            >
+              Test
+            </button>
+            <button
+              type="button"
+              class="text-xs text-destructive hover:underline cursor-pointer"
+              @click="removeRelay(relay)"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+        <p
+          v-if="statuses[relay]?.lastCheck || statuses[relay]?.error"
+          class="text-xs text-muted-foreground mt-1"
+        >
+          <template v-if="statuses[relay]?.lastCheck">
+            Last seen online:
+            {{
+              statuses[relay]?.lastOnline ? formatDateTime(statuses[relay]!.lastOnline!) : 'never'
+            }}
+            · Checked: {{ formatDateTime(statuses[relay]!.lastCheck!) }}
+          </template>
+          <span v-if="statuses[relay]?.error" class="block text-destructive break-words">
+            {{ statuses[relay]?.error }}
+          </span>
+        </p>
+      </div>
+    </div>
+
+    <div class="flex gap-3 mb-4">
+      <Input
+        v-model="newRelay"
+        placeholder="wss://relay.example.com"
+        class="flex-1 font-mono text-sm"
+        @keyup.enter="addRelay"
+      />
+      <Button :disabled="!newRelay.trim()" @click="addRelay"> Add </Button>
+    </div>
+
+    <p v-if="error" class="text-sm text-destructive mb-4">
+      {{ error }}
+    </p>
+  </div>
+</template>

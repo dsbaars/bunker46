@@ -233,6 +233,12 @@ export class ConnectionsService {
     });
   }
 
+  async setRelays(connectionId: string, userId: string, relays: string[]) {
+    const conn = await this.prisma.bunkerConnection.findUnique({ where: { id: connectionId } });
+    if (!conn || conn.userId !== userId) throw new NotFoundException('Connection not found');
+    await this.prisma.bunkerConnection.update({ where: { id: connectionId }, data: { relays } });
+  }
+
   async touchActivity(connectionId: string) {
     await this.prisma.bunkerConnection.update({
       where: { id: connectionId },
@@ -256,7 +262,8 @@ export class ConnectionsService {
     });
   }
 
-  async deleteNsecKey(nsecKeyId: string, userId: string) {
+  /** Returns the public key of the deleted key. */
+  async deleteNsecKey(nsecKeyId: string, userId: string): Promise<string> {
     const key = await this.prisma.nsecKey.findUnique({ where: { id: nsecKeyId } });
     if (!key || key.userId !== userId) throw new NotFoundException('Key not found');
     const connectionCount = await this.prisma.bunkerConnection.count({ where: { nsecKeyId } });
@@ -266,6 +273,7 @@ export class ConnectionsService {
       );
     }
     await this.prisma.nsecKey.delete({ where: { id: nsecKeyId } });
+    return key.publicKey;
   }
 
   /**

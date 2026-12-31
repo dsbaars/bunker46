@@ -3,18 +3,15 @@ import { ref, onMounted } from 'vue';
 import { api } from '@/lib/api';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
-import Input from '@/components/ui/Input.vue';
-import Badge from '@/components/ui/Badge.vue';
+import RelayListEditor from '@/components/RelayListEditor.vue';
 
 interface RelayInfo {
   id: string;
   url: string;
-  isHealthy: boolean;
 }
 
 const relays = ref<string[]>([]);
 const defaults = ref<string[]>([]);
-const newRelay = ref('');
 const loading = ref(true);
 const saving = ref(false);
 const saved = ref(false);
@@ -43,26 +40,6 @@ onMounted(async () => {
     loading.value = false;
   }
 });
-
-function addRelay() {
-  const url = newRelay.value.trim();
-  if (!url) return;
-  if (!url.startsWith('wss://') && !url.startsWith('ws://')) {
-    error.value = 'Relay URL must start with wss:// or ws://';
-    return;
-  }
-  if (relays.value.includes(url)) {
-    error.value = 'Relay already in list';
-    return;
-  }
-  error.value = '';
-  relays.value.push(url);
-  newRelay.value = '';
-}
-
-function removeRelay(url: string) {
-  relays.value = relays.value.filter((r) => r !== url);
-}
 
 function resetToDefaults() {
   relays.value = [...defaults.value];
@@ -111,7 +88,9 @@ async function saveRelays() {
         <p class="text-sm text-muted-foreground mb-4">
           These relays apply to your account when generating
           <code class="text-primary">bunker://</code>
-          URIs and listening for NIP-46 signing requests. Changes take effect after saving.
+          URIs and listening for NIP-46 signing requests. Changes take effect after saving. Apps
+          keep using the relays they were paired with, so an app that only knows a relay you remove
+          can no longer reach the bunker.
         </p>
 
         <div
@@ -121,36 +100,7 @@ async function saveRelays() {
           No relays configured. Default relays will be used.
         </div>
 
-        <div v-else class="space-y-2 mb-4">
-          <div
-            v-for="relay in relays"
-            :key="relay"
-            class="flex items-center justify-between py-2 px-3 rounded-lg bg-muted/30 border border-border/50"
-          >
-            <span class="text-sm font-mono truncate mr-3">{{ relay }}</span>
-            <div class="flex items-center gap-2 shrink-0">
-              <Badge v-if="defaults.includes(relay)" variant="secondary" class="text-xs">
-                default
-              </Badge>
-              <button
-                class="text-xs text-destructive hover:underline cursor-pointer"
-                @click="removeRelay(relay)"
-              >
-                Remove
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex gap-3 mb-4">
-          <Input
-            v-model="newRelay"
-            placeholder="wss://relay.example.com"
-            class="flex-1 font-mono text-sm"
-            @keyup.enter="addRelay"
-          />
-          <Button :disabled="!newRelay.trim()" @click="addRelay"> Add </Button>
-        </div>
+        <RelayListEditor v-model="relays" :defaults="defaults" />
 
         <p v-if="error" class="text-sm text-destructive mb-4">
           {{ error }}

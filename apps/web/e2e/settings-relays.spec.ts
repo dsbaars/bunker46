@@ -60,4 +60,18 @@ testWithAuth.describe('Settings Relays', () => {
     await sharing.check();
     await expect(page.getByText('Saved!')).toBeVisible();
   });
+
+  testWithAuth(
+    'should test a relay and show that it is offline',
+    async ({ loggedInPage: page }) => {
+      await page.goto('/settings/relays');
+      // `.invalid` never resolves (RFC 2606), so this needs no network.
+      await page.getByPlaceholder('wss://relay.example.com').fill('wss://relay.invalid');
+      await page.getByRole('button', { name: 'Add' }).click();
+      const row = page.getByTestId('relay-row').filter({ hasText: 'wss://relay.invalid' });
+      await expect(row.getByText('Offline')).toBeVisible({ timeout: 10000 });
+      await expect(row.getByText('Last seen online: never')).toBeVisible();
+      await expect(row.getByText('connection failed')).toBeVisible();
+    },
+  );
 });

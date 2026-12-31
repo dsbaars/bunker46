@@ -186,7 +186,8 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 - **Fine-grained Permissions**: Per-connection method and event-kind restrictions, enforced default-deny (a connection with no permissions can sign/decrypt nothing). New connections get a conservative default set (common signing kinds, no decryption). Following the NIP-46 model for a non-interactive signer, a connecting client may declare the scope it needs in its `connect` request and that becomes the connection's permission set, so **only connect clients you trust with the bound key**; operators can tighten any connection's permissions in the dashboard at any time.
 - **NIP-44 Encryption**: All communication encrypted using NIP-44
 - **Auth Challenges**: Support for out-of-band authentication
-- **Relay Management**: Configurable relays per connection with automatic reconnection
+- **Relay Management**: Configurable relays per account and per connection, applied without a restart, with automatic reconnection
+- **Relay Status**: Shows per relay whether the bunker can listen there, when it was last checked and last seen online, with a test button
 - **Relay Authentication**: Logs in with the signer key on relays that require [NIP-42](https://nips.nostr.com/42) AUTH
 - **Shared Relay Connections**: Your keys share one connection per relay by default; turn this off under Settings → Relays. Relays that require a login always get a connection per key
 

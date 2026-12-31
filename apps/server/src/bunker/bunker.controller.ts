@@ -8,17 +8,28 @@ import {
   UseGuards,
   Req,
   Inject,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { SafeRelayUrlsSchema, PermissionDescriptorSchema } from '@bunker46/shared-types';
+import { Throttle } from '@nestjs/throttler';
+import {
+  SafeRelayUrlSchema,
+  SafeRelayUrlsSchema,
+  PermissionDescriptorSchema,
+  type RelayStatusDto,
+} from '@bunker46/shared-types';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { BunkerService } from './bunker.service.js';
+import { RelayStatusService } from './relay-status.service.js';
 import { BunkerUriService } from './bunker-uri.service.js';
 import { ConnectionsService } from '../connections/connections.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NOSTR_DEFAULT_RELAYS_INJECTION_TOKEN } from '@bunker46/config';
 import type { FastifyRequest } from 'fastify';
+import { hexToBytes } from '@noble/hashes/utils.js';
+import { generateSecretKey } from 'nostr-tools/pure';
 import { randomBytes } from 'node:crypto';
 
 type AuthReq = FastifyRequest & { user: { sub: string } };
@@ -30,6 +41,7 @@ type AuthReq = FastifyRequest & { user: { sub: string } };
 export class BunkerController {
   constructor(
     private readonly bunkerService: BunkerService,
+    private readonly relayStatus: RelayStatusService,
     private readonly uriService: BunkerUriService,
     private readonly connectionsService: ConnectionsService,
     private readonly prisma: PrismaService,
@@ -73,7 +85,7 @@ export class BunkerController {
       permissions,
     });
 
-    await this.bunkerService.ensureListeningForConnection(body.nsecKeyId, req.user.sub, relays);
+    await this.bunkerService.syncUser(req.user.sub);
 
     const uri = this.uriService.buildBunkerUri(key.publicKey, relays, secret);
     return { uri, secret, signerPubkey: key.publicKey, relays };
@@ -101,7 +113,7 @@ export class BunkerController {
       where: { id: req.user.sub },
       data: { shareRelayConnections: body.enabled },
     });
-    await this.bunkerService.setConnectionSharing(req.user.sub, body.enabled);
+    await this.bunkerService.syncUser(req.user.sub);
     return { shareRelayConnections: body.enabled };
   }
 
@@ -120,7 +132,45 @@ export class BunkerController {
         data: relays.map((url) => ({ url, userId: req.user.sub })),
       });
     }
+    await this.bunkerService.syncUser(req.user.sub);
     return { relays };
+  }
+
+  /** Status of every relay the user's keys listen on: their own (or default) ones and those of connections. */
+  @Get('relays/status')
+  async getRelayStatuses(@Req() req: AuthReq): Promise<RelayStatusDto[]> {
+    const connections = await this.prisma.bunkerConnection.findMany({
+      where: { userId: req.user.sub },
+      select: { relays: true },
+    });
+    const urls = [
+      ...(await this.getActiveRelaysForUser(req.user.sub)),
+      ...connections.flatMap((c) => c.relays),
+    ];
+    return this.relayStatus.list([...new Set(urls)]);
+  }
+
+  /** Try a relay from the server, before or after adding it. */
+  @Post('relays/test')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 30, ttl: 60_000 }, auth: { limit: 30, ttl: 60_000 } })
+  async testRelay(@Req() req: AuthReq, @Body() body: { url: string; nsecKeyId?: string }) {
+    const url = SafeRelayUrlSchema.safeParse(body?.url);
+    if (!url.success) {
+      throw new BadRequestException(url.error.issues[0]?.message ?? 'Invalid relay URL');
+    }
+    // Relays that require a login may only admit certain keys, so test as one the user really uses.
+    const key = await this.prisma.nsecKey.findFirst({
+      where: {
+        userId: req.user.sub,
+        ...(typeof body.nsecKeyId === 'string' ? { id: body.nsecKeyId } : {}),
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    const secretKey = key
+      ? hexToBytes(await this.connectionsService.getDecryptedNsec(key.id, req.user.sub))
+      : generateSecretKey();
+    return this.relayStatus.test(url.data, secretKey);
   }
 
   @Get('status')

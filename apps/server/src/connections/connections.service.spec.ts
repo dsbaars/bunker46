@@ -226,6 +226,29 @@ describe('ConnectionsService', () => {
     });
   });
 
+  describe('setRelays', () => {
+    it('refuses to change a connection of another user', async () => {
+      vi.mocked(prisma.bunkerConnection!.findUnique).mockResolvedValue({
+        id: 'conn-1',
+        userId: 'user-2',
+      } as never);
+      await expect(service.setRelays('conn-1', 'user-1', [])).rejects.toThrow(NotFoundException);
+      expect(prisma.bunkerConnection!.update).not.toHaveBeenCalled();
+    });
+
+    it('replaces the relays of an own connection', async () => {
+      vi.mocked(prisma.bunkerConnection!.findUnique).mockResolvedValue({
+        id: 'conn-1',
+        userId: 'user-1',
+      } as never);
+      await service.setRelays('conn-1', 'user-1', ['wss://a.example']);
+      expect(prisma.bunkerConnection!.update).toHaveBeenCalledWith({
+        where: { id: 'conn-1' },
+        data: { relays: ['wss://a.example'] },
+      });
+    });
+  });
+
   describe('deleteNsecKey', () => {
     it('should throw NotFoundException when key not found', async () => {
       await expect(service.deleteNsecKey('key-1', 'user-1')).rejects.toThrow(NotFoundException);
