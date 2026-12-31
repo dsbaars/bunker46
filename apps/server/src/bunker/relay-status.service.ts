@@ -1,10 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { NOSTR_CONSTANTS } from '@bunker46/config';
 import type { RelayStatusDto } from '@bunker46/shared-types';
-import { SimplePool } from 'nostr-tools/pool';
 import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
 import { normalizeURL } from 'nostr-tools/utils';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { RelayPool } from './relay-pool.js';
 
 export interface RelayCheck {
   url: string;
@@ -63,7 +63,7 @@ export class RelayStatusService {
    * can accept the connection and still refuse the subscription.
    */
   async test(url: string, signerSecretKey: Uint8Array, timeoutMs = 7_000): Promise<RelayCheck> {
-    const pool = new SimplePool();
+    const pool = new RelayPool();
     let requiresAuth = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -73,8 +73,6 @@ export class RelayStatusService {
           [url],
           { kinds: [NOSTR_CONSTANTS.NIP46_KIND], '#p': [getPublicKey(signerSecretKey)] },
           {
-            // nostr-tools reports EOSE by itself after `maxWait`, so stay below that.
-            maxWait: timeoutMs * 2,
             onauth: async (template) => {
               requiresAuth = true;
               return finalizeEvent(template, signerSecretKey);

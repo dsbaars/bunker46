@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PrismaService } from '../prisma/prisma.service.js';
-// Sets the WebSocket implementation of nostr-tools.
-import './bunker.service.js';
 import { RelayStatusService } from './relay-status.service.js';
 import { makeKey, TestRelay } from '../../test/test-relay.js';
+
+// The SSRF filter rejects ws://127.0.0.1, where the test relays run.
+vi.mock('@bunker46/shared-types', async (original) => ({
+  ...(await original<typeof import('@bunker46/shared-types')>()),
+  SafeRelayUrlSchema: { safeParse: () => ({ success: true }) },
+}));
 
 describe('RelayStatusService', () => {
   const upsert = vi.fn();

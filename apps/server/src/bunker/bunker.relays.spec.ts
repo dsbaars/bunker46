@@ -134,11 +134,17 @@ describe('BunkerService relay connections', () => {
     service.startListeningForKey(signer.pubkey, signer.hex, []);
     await vi.waitFor(() => expect(relay.subscriptions(signer.pubkey)).toHaveLength(1));
 
+    const replaced = [...relay.clients].find((c) => c.authedAs === signer.pubkey);
+    expect(replaced).toBeDefined();
+
     // Make the watchdog see a dropped connection, so it replaces the subscription.
     vi.spyOn(service.getPool(signer.pubkey), 'listConnectionStatus').mockReturnValue(new Map());
     runWatchdog();
-    // The pre-restart subscription survives on the relay; only the new one may handle requests.
-    await vi.waitFor(() => expect(relay.subscriptions(signer.pubkey)).toHaveLength(2));
+    // The subscription opened after the login must not survive on the relay.
+    await vi.waitFor(() => {
+      expect(relay.clients).not.toContain(replaced);
+      expect(relay.subscriptions(signer.pubkey)).toHaveLength(1);
+    });
     relay.deliver(ping(signer.pubkey));
     await vi.waitFor(() => expect(relay.published).toHaveLength(1));
     expect(handleRequest).toHaveBeenCalledOnce();
@@ -233,8 +239,7 @@ describe('BunkerService relay connections', () => {
 
     store(true);
     await service.syncUser('u1');
-    // The two connections left behind carry nothing and close after the pool's idle timeout.
-    await vi.waitFor(() => expect(perConnection()).toEqual([0, 0, 3]));
+    await vi.waitFor(() => expect(perConnection()).toEqual([3]));
 
     for (const k of [a, b, other]) relay.deliver(ping(k.pubkey));
     await vi.waitFor(() => expect(relay.published).toHaveLength(3));

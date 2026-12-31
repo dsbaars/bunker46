@@ -5,7 +5,6 @@ import {
   type OnModuleInit,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { SimplePool } from 'nostr-tools/pool';
 import {
   finalizeEvent,
   getPublicKey,
@@ -25,12 +24,9 @@ import {
 import { NOSTR_CONSTANTS, NOSTR_DEFAULT_RELAYS_INJECTION_TOKEN } from '@bunker46/config';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
+import { RelayPool } from './relay-pool.js';
 import { RelayStatusService, type RelayCheck } from './relay-status.service.js';
-import { useWebSocketImplementation } from 'nostr-tools/pool';
 import { normalizeURL } from 'nostr-tools/utils';
-import WebSocket from 'ws';
-
-useWebSocketImplementation(WebSocket);
 
 /** A signer key's subscription on one relay. */
 interface RelaySubscription {
@@ -58,20 +54,6 @@ const MAX_SEEN_EVENTS = 10_000;
 
 /** A relay that has not answered a subscription by then is reported as offline. */
 const RELAY_ANSWER_TIMEOUT_MS = 10_000;
-
-/**
- * nostr-tools reports EOSE by itself when a relay stays silent, by default after 4.4 seconds, which is
- * also within reach of a slow relay. Here it comes late enough to tell the two apart.
- */
-export class RelayPool extends SimplePool {
-  eoseFallbackMs = 60_000;
-
-  override async ensureRelay(...args: Parameters<SimplePool['ensureRelay']>) {
-    const relay = await super.ensureRelay(...args);
-    relay.baseEoseTimeout = this.eoseFallbackMs;
-    return relay;
-  }
-}
 
 /** Key of the pool in `pools` that signer keys share. */
 const SHARED_POOL = 'shared';
@@ -354,8 +336,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     for (const relay of dropped) {
       listener.subs.get(relay)?.close();
       listener.subs.delete(relay);
-      // A subscription opened after a NIP-42 login can't be closed, so close the key's connection.
-      // Shared connections close by themselves once no key uses them (pool idle timeout).
+      // See subscribeToRelay. A shared connection closes by itself once no key uses it (idle timeout).
       this.pools.get(signerPubkeyHex)?.close([relay]);
     }
     for (const url of opened) this.subscribeToRelay(signerPubkeyHex, listener, url);
@@ -370,11 +351,16 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
   /** (Re)open a listener's subscription on one relay, replacing the one it had there. */
   private subscribeToRelay(signerPubkeyHex: string, listener: ActiveListener, url: string) {
     const relay = normalizeURL(url);
-    listener.subs.get(relay)?.close();
+    const previous = listener.subs.get(relay);
+    if (previous) {
+      previous.close();
+      // After a NIP-42 login the pool re-subscribes internally, and closing `previous` does not close
+      // that second subscription. Closing the key's own connection, if it has one, does.
+      this.pools.get(signerPubkeyHex)?.close([relay]);
+    }
 
     const shared = this.usesSharedPool(listener.share, url);
-    // After a NIP-42 login the pool re-subscribes internally, and closing `poolSub` does not close
-    // that second subscription. The flag keeps a replaced subscription from handling requests.
+    // Keeps a replaced subscription from handling requests that were already on their way.
     let active = true;
     const pool = this.poolFor(signerPubkeyHex, listener.share, url);
     const startedAt = Date.now();
