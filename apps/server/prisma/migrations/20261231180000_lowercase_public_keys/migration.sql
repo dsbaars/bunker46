@@ -42,8 +42,10 @@ BEGIN
     ) AS ranked
     WHERE ranked."from_id" <> ranked."kept_id"
   LOOP
-    -- The unique index on (client_pubkey, nsec_key_id) does not allow swapping them directly.
-    UPDATE "bunker_connections" SET "client_pubkey" = '' WHERE "id" = best."in_place_id";
+    -- The unique index on (client_pubkey, nsec_key_id) does not allow swapping them directly. The
+    -- stand-in is random, because any fixed value, also an empty one, may be in use already.
+    UPDATE "bunker_connections" SET "client_pubkey" = gen_random_uuid()::text
+    WHERE "id" = best."in_place_id";
     UPDATE "bunker_connections" SET "nsec_key_id" = best."kept_id" WHERE "id" = best."id";
     UPDATE "bunker_connections"
     SET "client_pubkey" = best."client_pubkey", "nsec_key_id" = best."from_id"

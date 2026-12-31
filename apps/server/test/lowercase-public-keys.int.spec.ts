@@ -37,7 +37,7 @@ describe.skipIf(!RUN)('lowercase_public_keys migration (DB integration)', () => 
       const keyRows = await tx.$queryRaw<{ id: string; public_key: string }[]>`
         SELECT id, public_key FROM nsec_keys`;
       const connectionRows = await tx.$queryRaw<{ id: string; nsec_key_id: string }[]>`
-        SELECT id, nsec_key_id FROM bunker_connections WHERE client_pubkey LIKE 'app _'`;
+        SELECT id, nsec_key_id FROM bunker_connections WHERE client_pubkey LIKE 'app _' OR client_pubkey = ''`;
       return {
         keys: Object.fromEntries(keyRows.map((row) => [row.id, row.public_key])),
         connections: Object.fromEntries(connectionRows.map((row) => [row.id, row.nsec_key_id])),
@@ -127,6 +127,31 @@ describe.skipIf(!RUN)('lowercase_public_keys migration (DB integration)', () => 
       'e active': 'kept',
       'e revoked': 'dup 2',
       'f revoked': 'kept',
+    });
+  });
+
+  it('copes with connections that have an empty client key', async () => {
+    const { connections } = await migrate(
+      [
+        ['dup', 'u1', 'AB01'],
+        ['kept', 'u1', 'ab01'],
+      ],
+      [
+        ['empty kept', 'kept', '', 'REVOKED'],
+        ['empty dup', 'dup', '', 'ACTIVE'],
+        ['revoked', 'kept', 'app a', 'REVOKED'],
+        ['active', 'dup', 'app a', 'ACTIVE'],
+        ['b revoked', 'kept', 'app b', 'REVOKED'],
+        ['b active', 'dup', 'app b', 'ACTIVE'],
+      ],
+    );
+    expect(connections).toEqual({
+      'empty kept': 'dup',
+      'empty dup': 'kept',
+      revoked: 'dup',
+      active: 'kept',
+      'b revoked': 'dup',
+      'b active': 'kept',
     });
   });
 });
