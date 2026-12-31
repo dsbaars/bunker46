@@ -9,6 +9,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- The web interface is available in English, Dutch, German, French and Spanish. It starts in the
+  language of the browser. Choose another one on the sign-in page or under Settings.
+- Settings: dates can follow your language and region. This is the default for new users. Existing
+  users keep the date format they have.
+- API: `PATCH /api/users/me/settings` accepts `language`, `GET /api/dashboard/stats` accepts `locale`
+  for the chart labels, and many errors have a `code` next to the English message.
 - Dashboard: choose your own period with a from and to date, or the last 30 days. The chart shows
   points per hour, day, week or month, depending on the length of the period.
 - API: `GET /api/dashboard/stats` and `GET /api/dashboard/activity` accept `range=custom` with `from`
@@ -16,12 +22,15 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- API: `PATCH /api/users/me/settings` refuses unknown date and time formats.
 - The period on the dashboard also applies to Recent Activity, which used to show everything.
 - "Last 7 days" on the dashboard means today and the 6 days before it, in your own time zone. The
   chart used UTC days, and the totals counted from the current time 7 days ago.
 
 ### Fixed
 
+- Registering with a username or password of the wrong length explains what is wrong, instead of
+  "Request failed: 400".
 - Dashboard: new activity no longer replaces the whole page with a loading message.
 
 - The form for a `nostrconnect://` URI keeps the permissions you chose when the URI changes. A

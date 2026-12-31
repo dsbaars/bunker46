@@ -253,6 +253,21 @@ When running behind a reverse proxy (e.g. Caddy, Nginx), set `TRUST_PROXY=true` 
 
 `true` trusts proxies on a loopback or private address, which includes the bundled web container. The client IP is the last address in the chain that is not a trusted proxy, so your proxy must add the address of the client to `X-Forwarded-For` or replace the header with it. If one of your proxies has a public address, such as a CDN, list all proxies instead, as IP addresses and CIDR ranges: `TRUST_PROXY=loopback,uniquelocal,203.0.113.0/24`.
 
+## Languages
+
+The web interface is available in English, Dutch, German, French and Spanish. It follows the browser
+until you choose a language on the sign-in page or under Settings. A text without a translation is
+shown in English.
+
+The texts are in `apps/web/src/locales`, and `en.json` is the source. To add a language:
+
+1. Add its code to `LANGUAGES` in `packages/shared-types/src/language.ts`.
+2. Copy `en.json` to `<code>.json` and translate it. Keep `{names}` between braces and the names of
+   methods such as `sign_event` as they are. A text with `{n}` can have a singular and a plural form,
+   separated by `|`.
+3. Add the language to the lists in `apps/web/src/i18n/index.ts` and `locales.spec.ts`. TypeScript
+   reports the ones you miss.
+
 ## NIP-46 Implementation
 
 This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.com/46) specification:
