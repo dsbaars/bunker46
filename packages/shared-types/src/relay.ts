@@ -1,12 +1,14 @@
 import { z } from 'zod';
 
-function isPrivateIpv4(a: number, b: number): boolean {
+function isPrivateIpv4(a: number, b: number, c: number): boolean {
   if (a === 0) return true; // 0.0.0.0/8 ("this host")
   if (a === 127) return true; // 127.0.0.0/8 (loopback)
   if (a === 10) return true; // 10.0.0.0/8
   if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
   if (a === 192 && b === 168) return true; // 192.168.0.0/16
   if (a === 169 && b === 254) return true; // 169.254.0.0/16 (link-local / metadata)
+  if (a === 100 && b >= 64 && b <= 127) return true; // 100.64.0.0/10 (carrier-grade NAT, Tailscale)
+  if (a === 192 && b === 0 && c === 0) return true; // 192.0.0.0/24 (protocol assignments)
   return false;
 }
 
@@ -28,12 +30,17 @@ function isPrivateIpv6(address: string): boolean {
   if ((first & 0xffc0) === 0xfe80) return true; // fe80::/10 (link-local)
 
   // Addresses that carry an IPv4 address reach that address.
-  const embedded = (high = 0) => isPrivateIpv4(high >> 8, high & 0xff);
-  if (first === 0x2002) return embedded(second); // 2002::/16 (6to4)
-  if (first === 0x64 && second === 0xff9b) return embedded(groups[6]); // 64:ff9b::/96 (NAT64)
-  // ::ffff:0:0/96 (IPv4-mapped) and ::/96 (IPv4-compatible, also :: and ::1)
-  const leadingZeros = groups.slice(0, 5).every((group) => group === 0);
-  if (leadingZeros && (groups[5] === 0xffff || groups[5] === 0)) return embedded(groups[6]);
+  const embedded = (high = 0, low = 0) => isPrivateIpv4(high >> 8, high & 0xff, low >> 8);
+  if (first === 0x2002) return embedded(second, groups[2]); // 2002::/16 (6to4)
+  if (first === 0x64 && second === 0xff9b) {
+    if (groups[2] === 1) return true; // 64:ff9b:1::/48 (NAT64 for local use)
+    return embedded(groups[6], groups[7]); // 64:ff9b::/96 (NAT64)
+  }
+  // ::/96 (IPv4-compatible, also :: and ::1), ::ffff:0:0/96 (IPv4-mapped) and
+  // ::ffff:0:0:0/96 (IPv4-translated)
+  const prefix = groups.slice(0, 6).join(':');
+  if (['0:0:0:0:0:0', '0:0:0:0:0:65535', '0:0:0:0:65535:0'].includes(prefix))
+    return embedded(groups[6], groups[7]);
   return false;
 }
 
@@ -46,11 +53,25 @@ function isPrivateOrLocalHost(hostname: string): boolean {
   const host = hostname.toLowerCase().replace(/\.$/, '');
   if (host === 'localhost' || host.endsWith('.localhost')) return true;
   if (host.startsWith('[')) return isPrivateIpv6(host.slice(1, -1));
-  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(host);
-  return ipv4 !== null && isPrivateIpv4(Number(ipv4[1]), Number(ipv4[2]));
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.\d{1,3}$/.exec(host);
+  return ipv4 !== null && isPrivateIpv4(Number(ipv4[1]), Number(ipv4[2]), Number(ipv4[3]));
 }
 
-/** Valid relay URL: must be wss:// and must not point to private/local/metadata hosts. */
+/** The same check for an IP address as DNS returns it. Anything that is not an address is private. */
+export function isPrivateAddress(address: string): boolean {
+  try {
+    return isPrivateOrLocalHost(
+      new URL(address.includes(':') ? `ws://[${address}]` : `ws://${address}`).hostname,
+    );
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Valid relay URL: must be wss:// and must not point to private/local/metadata hosts. This can't tell
+ * where a host name leads; the server checks that when it connects.
+ */
 export const SafeRelayUrlSchema = z
   .string()
   .url()

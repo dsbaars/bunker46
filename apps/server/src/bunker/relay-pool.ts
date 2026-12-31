@@ -1,8 +1,32 @@
-import { SafeRelayUrlSchema } from '@bunker46/shared-types';
+import { lookup } from 'node:dns';
+import type { LookupFunction } from 'node:net';
+import { isPrivateAddress, SafeRelayUrlSchema } from '@bunker46/shared-types';
 import { SimplePool, useWebSocketImplementation } from 'nostr-tools/pool';
 import WebSocket from 'ws';
 
-useWebSocketImplementation(WebSocket);
+/**
+ * DNS lookup that leaves out private addresses. The connection uses exactly the addresses returned
+ * here, so a name can't change between the check and the connection.
+ */
+export const publicLookup: LookupFunction = (hostname, options, callback) => {
+  lookup(hostname, { ...options, all: true }, (err, addresses) => {
+    if (err) return callback(err, '');
+    const allowed = addresses.filter(({ address }) => !isPrivateAddress(address));
+    const [first] = allowed;
+    if (!first) return callback(new Error(`${hostname} points to a private address`), '');
+    if (options.all) callback(null, allowed);
+    else callback(null, first.address, first.family);
+  });
+};
+
+/** A host name can point anywhere, so the check of the URL alone is not enough. */
+class RelayWebSocket extends WebSocket {
+  constructor(url: string) {
+    super(url, { lookup: publicLookup });
+  }
+}
+
+useWebSocketImplementation(RelayWebSocket);
 
 /** The only way the server connects to relays. */
 export class RelayPool extends SimplePool {
