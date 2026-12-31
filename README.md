@@ -176,6 +176,10 @@ Each release is published to the GitHub Container Registry for `linux/amd64` and
 `ghcr.io/dsbaars/bunker46-server` and `ghcr.io/dsbaars/bunker46-web`. You do not need to clone the
 repository; `docker-compose.ghcr.yml` and a `.env` are enough:
 
+> **Before the first release:** `latest` does not exist until the first version tag is published. Until
+> then, set `BUNKER46_VERSION=edge` in `.env`. The images can only be pulled without a login once both
+> packages are public on GHCR; before that, the pull fails with `denied`.
+
 ```bash
 # 1. Download the compose file into an empty directory
 mkdir bunker46 && cd bunker46
@@ -186,10 +190,6 @@ curl -fLO https://raw.githubusercontent.com/dsbaars/bunker46/main/docker-compose
 # 3. Pull and start all services
 docker compose -f docker-compose.ghcr.yml up -d
 ```
-
-> **Before the first release:** `latest` does not exist until the first version tag is published. Until
-> then, set `BUNKER46_VERSION=edge` in `.env`. The images can only be pulled without a login once both
-> packages are public on GHCR; before that, the pull fails with `denied`.
 
 Set `BUNKER46_VERSION` in `.env` to choose the image tag:
 
