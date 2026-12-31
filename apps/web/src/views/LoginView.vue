@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthConfig } from '@/composables/useAuthConfig';
@@ -13,19 +14,22 @@ import {
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Card from '@/components/ui/Card.vue';
+import { errorText } from '@/lib/errors';
+
+const { t } = useI18n();
 
 const router = useRouter();
 const route = useRoute();
 const auth = useAuthStore();
 
-const totpEnabledMessage = ref('');
+const totpJustEnabled = ref(false);
 const settings = useSettingsStore();
 const { config: authConfig, load: loadAuthConfig } = useAuthConfig();
 
 onMounted(() => {
   loadAuthConfig();
   if (route.query.totpEnabled === '1') {
-    totpEnabledMessage.value = 'Two-factor authentication has been enabled. Please sign in again.';
+    totpJustEnabled.value = true;
     router.replace({ path: '/login' });
   }
 });
@@ -66,7 +70,7 @@ async function handleLogin() {
 
     const { accessToken } = tokensFrom(res);
     if (!accessToken) {
-      error.value = 'Invalid response from server. Please try again.';
+      error.value = t('errors.invalidResponse');
       return;
     }
 
@@ -78,11 +82,10 @@ async function handleLogin() {
       router.push('/dashboard');
     } catch {
       await auth.logout();
-      error.value = 'Session could not be verified. Please try again.';
+      error.value = t('errors.sessionNotVerified');
     }
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Login failed';
-    error.value = msg === 'Failed to fetch' ? 'Network error. Is the server running?' : msg;
+    error.value = errorText(err, 'login.errors.failed');
   } finally {
     loading.value = false;
   }
@@ -104,7 +107,7 @@ async function handlePasskeyLogin() {
     const options = opts.options;
     const userId = opts.userId;
     if (!options) {
-      passkeyError.value = 'Invalid response from server.';
+      passkeyError.value = t('errors.invalidResponse');
       return;
     }
     const authResp = await startAuthentication({
@@ -127,15 +130,14 @@ async function handlePasskeyLogin() {
         router.push('/dashboard');
       } catch {
         await auth.logout();
-        passkeyError.value = 'Session could not be verified. Please try again.';
+        passkeyError.value = t('errors.sessionNotVerified');
       }
       return;
     }
 
-    passkeyError.value = 'Passkey verification failed';
+    passkeyError.value = t('login.errors.passkeyVerification');
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Passkey login failed';
-    passkeyError.value = msg === 'Failed to fetch' ? 'Network error. Is the server running?' : msg;
+    passkeyError.value = errorText(err, 'login.errors.passkeyFailed');
   } finally {
     passkeyLoading.value = false;
   }
@@ -156,35 +158,45 @@ async function handlePasskeyLogin() {
         alt="Bunker46"
         class="w-16 h-16 rounded-2xl object-contain mx-auto mb-4"
       />
-      <h1 class="text-2xl font-bold">Welcome to Bunker46</h1>
-      <p class="text-muted-foreground mt-2">Sign in to manage your NIP-46 bunker</p>
+      <h1 class="text-2xl font-bold">
+        {{ t('login.title') }}
+      </h1>
+      <p class="text-muted-foreground mt-2">
+        {{ t('login.subtitle') }}
+      </p>
     </div>
 
     <Card>
       <p
-        v-if="totpEnabledMessage"
+        v-if="totpJustEnabled"
         class="mb-4 text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2"
       >
-        {{ totpEnabledMessage }}
+        {{ t('login.totpEnabled') }}
       </p>
       <form class="space-y-4" @submit.prevent="handleLogin">
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Username</label>
-          <Input v-model="username" placeholder="Enter username" autocomplete="username" />
+          <label class="text-sm font-medium mb-1.5 block">{{ t('common.username') }}</label>
+          <Input
+            v-model="username"
+            :placeholder="t('login.usernamePlaceholder')"
+            autocomplete="username"
+          />
         </div>
         <div>
-          <label class="text-sm font-medium mb-1.5 block">Password</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('common.password') }}</label>
           <Input
             v-model="password"
             type="password"
-            placeholder="Enter password"
+            :placeholder="t('login.passwordPlaceholder')"
             autocomplete="current-password"
           />
         </div>
         <p v-if="error" class="text-sm text-destructive">
           {{ error }}
         </p>
-        <Button :loading="loading" class="w-full"> Sign In </Button>
+        <Button :loading="loading" class="w-full">
+          {{ t('login.submit') }}
+        </Button>
       </form>
 
       <div class="relative my-4">
@@ -192,7 +204,7 @@ async function handlePasskeyLogin() {
           <div class="w-full border-t border-border" />
         </div>
         <div class="relative flex justify-center text-xs text-muted-foreground">
-          <span class="bg-card px-2">or</span>
+          <span class="bg-card px-2">{{ t('login.or') }}</span>
         </div>
       </div>
 
@@ -203,24 +215,24 @@ async function handlePasskeyLogin() {
           :loading="passkeyLoading"
           @click="handlePasskeyLogin"
         >
-          Sign in with Passkey
+          {{ t('login.passkey') }}
         </Button>
         <button
           type="button"
           class="text-xs text-muted-foreground hover:text-foreground"
           @click="showPasskeyForm = !showPasskeyForm"
         >
-          {{ showPasskeyForm ? 'Hide' : 'Use username instead' }}
+          {{ t(showPasskeyForm ? 'login.hideUsername' : 'login.useUsername') }}
         </button>
         <div v-if="showPasskeyForm" class="flex gap-2 items-end">
           <Input
             v-model="passkeyUsername"
-            placeholder="Username (for older passkeys)"
+            :placeholder="t('login.passkeyUsernamePlaceholder')"
             autocomplete="username"
             class="flex-1"
           />
           <Button variant="outline" :loading="passkeyLoading" @click="handlePasskeyLogin">
-            Continue
+            {{ t('common.continue') }}
           </Button>
         </div>
         <p v-if="passkeyError" class="text-sm text-destructive">
@@ -232,8 +244,13 @@ async function handlePasskeyLogin() {
         v-if="authConfig?.registrationEnabled !== false"
         class="mt-4 text-center text-sm text-muted-foreground"
       >
-        Don't have an account?
-        <router-link to="/register" class="text-primary hover:underline"> Register </router-link>
+        <i18n-t keypath="login.noAccount" scope="global">
+          <template #register>
+            <router-link to="/register" class="text-primary hover:underline">{{
+              t('login.register')
+            }}</router-link>
+          </template>
+        </i18n-t>
       </div>
     </Card>
   </div>

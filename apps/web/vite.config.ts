@@ -1,10 +1,19 @@
 import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
+import vueI18n from '@intlify/unplugin-vue-i18n/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [
+    vue(),
+    // Compiles the texts, so that the app can do without the message compiler.
+    vueI18n({
+      include: resolve(import.meta.dirname, 'src/locales/**'),
+      dropMessageCompiler: true,
+    }),
+    tailwindcss(),
+  ],
   resolve: {
     alias: {
       '@': resolve(import.meta.dirname, 'src'),

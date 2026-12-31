@@ -5,6 +5,7 @@ import {
 } from '@scure/bip39';
 import { wordlist as english } from '@scure/bip39/wordlists/english.js';
 import { HDKey } from '@scure/bip32';
+import { LocalizedError } from './errors';
 
 /** Nostr's coin type on SLIP-44 */
 const NOSTR_COIN_TYPE = 1237;
@@ -29,7 +30,7 @@ export async function deriveNip06Key(
   const normalised = mnemonic.trim().replace(/\s+/g, ' ');
 
   if (!validateMnemonic(normalised, english)) {
-    throw new Error('Invalid mnemonic. Please enter a valid BIP-39 seed phrase.');
+    throw new LocalizedError('keys.errors.invalidMnemonic');
   }
 
   const seed = mnemonicToSeedSync(normalised, passphrase);
@@ -38,7 +39,7 @@ export async function deriveNip06Key(
   const child = root.derive(path);
 
   if (!child.privateKey) {
-    throw new Error('Failed to derive private key.');
+    throw new LocalizedError('keys.errors.derivePrivateKey');
   }
 
   const nsecHex = toHex(child.privateKey);

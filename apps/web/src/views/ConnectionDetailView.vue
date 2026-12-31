@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { api } from '@/lib/api';
-import { permissionLabel } from '@/lib/permissions';
+import { permissionId, permissionLabel } from '@/lib/permissions';
 import { useFormatting } from '@/composables/useFormatting';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
@@ -19,6 +20,10 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from '@/components/ui/alert-dialog';
+import { errorText } from '@/lib/errors';
+import { statusText } from '@/lib/status';
+
+const { t } = useI18n();
 
 const route = useRoute();
 const router = useRouter();
@@ -113,7 +118,7 @@ async function grantKind(method: string, kindStr: string) {
 }
 
 async function revokePerm(perm: Perm) {
-  await setGranted(grantedPerms.value.filter((p) => permissionLabel(p) !== permissionLabel(perm)));
+  await setGranted(grantedPerms.value.filter((p) => permissionId(p) !== permissionId(perm)));
 }
 
 async function grantAll() {
@@ -171,7 +176,7 @@ async function saveRelays() {
     relaysSaved.value = true;
     setTimeout(() => (relaysSaved.value = false), 2000);
   } catch (err) {
-    relaysError.value = err instanceof Error ? err.message : 'Failed to save';
+    relaysError.value = errorText(err, 'errors.saveFailed');
   } finally {
     relaysSaving.value = false;
   }
@@ -266,7 +271,9 @@ function formatTime(ts: string) {
 </script>
 
 <template>
-  <div v-if="loading" class="text-muted-foreground">Loading...</div>
+  <div v-if="loading" class="text-muted-foreground">
+    {{ t('common.loading') }}
+  </div>
 
   <div v-else-if="connection">
     <div class="flex items-center gap-3 mb-6">
@@ -274,7 +281,7 @@ function formatTime(ts: string) {
         class="text-muted-foreground hover:text-foreground cursor-pointer"
         @click="router.push('/connections')"
       >
-        ← Back
+        {{ t('connectionDetail.back') }}
       </button>
     </div>
 
@@ -297,20 +304,24 @@ function formatTime(ts: string) {
             {{ connection.name }}
           </h1>
           <Badge :variant="statusVariant(connection.status)">
-            {{ connection.status }}
+            {{ statusText(connection.status) }}
           </Badge>
         </div>
         <p class="text-sm text-muted-foreground mt-1">
-          Client: <PubkeyDisplay :pubkey="connection.clientPubkey" />
+          <i18n-t keypath="connectionDetail.client" scope="global">
+            <template #pubkey>
+              <PubkeyDisplay :pubkey="connection.clientPubkey" />
+            </template>
+          </i18n-t>
         </p>
         <p class="text-sm text-muted-foreground">
-          Key: {{ connection.nsecKey?.label }}
+          {{ t('connectionDetail.key', { label: connection.nsecKey?.label }) }}
           <template v-if="connection.nsecKey?.publicKey">
             (<PubkeyDisplay :pubkey="connection.nsecKey.publicKey" :truncate="true" />)
           </template>
         </p>
         <p v-if="connection.lastActivity" class="text-xs text-muted-foreground mt-1">
-          Last activity: {{ formatTime(connection.lastActivity) }}
+          {{ t('connectionDetail.lastActivity', { date: formatTime(connection.lastActivity) }) }}
         </p>
       </div>
     </div>
@@ -318,21 +329,23 @@ function formatTime(ts: string) {
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <!-- Permissions -->
       <Card>
-        <div class="flex items-center justify-between mb-4">
-          <h2 class="text-lg font-semibold">Permissions</h2>
-          <div class="flex gap-2">
+        <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between mb-4">
+          <h2 class="text-lg font-semibold">
+            {{ t('common.permissions') }}
+          </h2>
+          <div class="flex flex-wrap gap-x-2">
             <button
               class="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               @click="grantAll"
             >
-              Grant all
+              {{ t('connectionDetail.grantAll') }}
             </button>
             <button
               v-if="grantedPerms.length"
               class="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               @click="revokeAll"
             >
-              Revoke all
+              {{ t('connectionDetail.revokeAll') }}
             </button>
           </div>
         </div>
@@ -342,31 +355,30 @@ function formatTime(ts: string) {
           v-if="pendingPerms.length"
           class="mb-4 p-3 rounded-lg bg-amber-500/10 border border-amber-500/30"
         >
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between mb-2">
             <p class="text-sm font-medium text-amber-600 dark:text-amber-400">
-              {{ pendingPerms.length }} permission request{{ pendingPerms.length > 1 ? 's' : '' }}
-              awaiting approval
+              {{ t('connectionDetail.pendingRequests', pendingPerms.length) }}
             </p>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-x-2">
               <button
                 class="text-xs text-primary hover:underline cursor-pointer"
                 @click="approveAllPending"
               >
-                Approve all
+                {{ t('connectionDetail.approveAll') }}
               </button>
               <button
                 class="text-xs text-destructive hover:underline cursor-pointer"
                 @click="denyAllPending"
               >
-                Deny all
+                {{ t('connectionDetail.denyAll') }}
               </button>
             </div>
           </div>
           <div class="space-y-1">
             <div
               v-for="perm in pendingPerms"
-              :key="permissionLabel(perm)"
-              class="flex items-center justify-between py-1"
+              :key="permissionId(perm)"
+              class="flex flex-wrap gap-x-3 gap-y-1 items-center justify-between py-1"
             >
               <span class="text-sm font-mono">{{ permissionLabel(perm) }}</span>
               <div class="flex gap-1">
@@ -374,13 +386,13 @@ function formatTime(ts: string) {
                   class="text-xs px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
                   @click="approvePerm(perm)"
                 >
-                  Approve
+                  {{ t('connectionDetail.approve') }}
                 </button>
                 <button
                   class="text-xs px-2 py-1 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
                   @click="denyPerm(perm)"
                 >
-                  Deny
+                  {{ t('connectionDetail.deny') }}
                 </button>
               </div>
             </div>
@@ -388,28 +400,45 @@ function formatTime(ts: string) {
         </div>
 
         <div class="mb-4 p-3 rounded-lg bg-blue-500/10 border border-blue-500/30">
-          <p class="text-sm font-medium text-blue-600 dark:text-blue-400">Default-deny</p>
+          <p class="text-sm font-medium text-blue-600 dark:text-blue-400">
+            {{ t('connectionDetail.defaultDeny') }}
+          </p>
           <p class="text-xs text-muted-foreground mt-1">
-            Only the granted permissions below are enforced. <span class="font-mono">connect</span>,
-            <span class="font-mono">ping</span>, <span class="font-mono">get_public_key</span>,
-            <span class="font-mono">switch_relays</span> and
-            <span class="font-mono">logout</span> are always available.
+            <i18n-t keypath="connectionDetail.defaultDenyHelp" scope="global">
+              <template #connect>
+                <span class="font-mono">connect</span>
+              </template>
+              <template #ping>
+                <span class="font-mono">ping</span>
+              </template>
+              <template #getPublicKey>
+                <span class="font-mono">get_public_key</span>
+              </template>
+              <template #switchRelays>
+                <span class="font-mono">switch_relays</span>
+              </template>
+              <template #logout>
+                <span class="font-mono">logout</span>
+              </template>
+            </i18n-t>
           </p>
         </div>
 
         <!-- Granted permissions -->
         <div v-if="grantedPerms.length" class="mb-4">
-          <p class="text-xs text-muted-foreground mb-2">Granted</p>
+          <p class="text-xs text-muted-foreground mb-2">
+            {{ t('connectionDetail.granted') }}
+          </p>
           <div class="flex flex-wrap gap-2">
             <span
               v-for="perm in grantedPerms"
-              :key="permissionLabel(perm)"
+              :key="permissionId(perm)"
               class="inline-flex items-center gap-1 text-xs font-mono px-2 py-1 rounded bg-primary/10 text-primary"
             >
               {{ permissionLabel(perm) }}
               <button
                 class="hover:text-destructive cursor-pointer"
-                title="Revoke"
+                :title="t('common.revoke')"
                 @click="revokePerm(perm)"
               >
                 ×
@@ -418,14 +447,15 @@ function formatTime(ts: string) {
           </div>
         </div>
         <p v-else class="mb-4 text-sm text-muted-foreground">
-          No permissions granted — this connection can only use connect, ping, get_public_key,
-          switch_relays and logout.
+          {{ t('connectionDetail.noneGranted') }}
         </p>
 
         <!-- Quick toggle for the gated capability methods. The toggle grants the method for ALL kinds
              (method-level); per-kind grants for sign_event are added via the input below. -->
         <div class="space-y-1">
-          <p class="text-xs text-muted-foreground mb-1">Allow all kinds</p>
+          <p class="text-xs text-muted-foreground mb-1">
+            {{ t('permissions.allowAllKinds') }}
+          </p>
           <div
             v-for="method in GATED_METHODS"
             :key="method"
@@ -437,7 +467,13 @@ function formatTime(ts: string) {
                 'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
                 isMethodAllKinds(method) ? 'bg-primary' : 'bg-muted',
               ]"
-              :title="isMethodAllKinds(method) ? 'Revoke (all kinds)' : 'Allow all kinds'"
+              :title="
+                t(
+                  isMethodAllKinds(method)
+                    ? 'connectionDetail.revokeAllKinds'
+                    : 'permissions.allowAllKinds',
+                )
+              "
               @click="isMethodAllKinds(method) ? revokeMethod(method) : grantAllKinds(method)"
             >
               <span
@@ -452,23 +488,25 @@ function formatTime(ts: string) {
 
         <!-- Grant a single specific sign_event kind (e.g. 30078 for app data) without allowing all kinds. -->
         <div class="mt-4 pt-3 border-t border-border/50">
-          <p class="text-xs text-muted-foreground mb-2">Allow a specific sign_event kind</p>
+          <p class="text-xs text-muted-foreground mb-2">
+            {{ t('connectionDetail.allowSpecificKind') }}
+          </p>
           <div class="flex items-center gap-2">
             <input
               v-model="newKind"
               type="number"
               min="0"
               inputmode="numeric"
-              placeholder="kind, e.g. 30078"
-              class="flex-1 h-9 rounded-md border border-border bg-background px-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/40"
+              :placeholder="t('connectionDetail.kindPlaceholder')"
+              class="flex-1 min-w-0 h-9 rounded-md border border-border bg-background px-3 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-primary/40"
               @keyup.enter="grantKind('sign_event', newKind)"
             />
             <button
-              class="h-9 px-3 rounded-md bg-primary/10 text-primary text-sm hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              class="h-9 px-3 whitespace-nowrap rounded-md bg-primary/10 text-primary text-sm hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               :disabled="!newKind"
               @click="grantKind('sign_event', newKind)"
             >
-              Add kind
+              {{ t('common.addKind') }}
             </button>
           </div>
         </div>
@@ -478,23 +516,25 @@ function formatTime(ts: string) {
         <!-- Activity summary -->
         <Card>
           <div class="flex items-center justify-between mb-4">
-            <h2 class="text-lg font-semibold">Recent Activity</h2>
+            <h2 class="text-lg font-semibold">
+              {{ t('connectionDetail.recentActivity') }}
+            </h2>
             <button
               class="text-xs text-primary hover:underline cursor-pointer"
               @click="refreshLogs"
             >
-              {{ logsLoading ? 'Loading...' : 'Refresh' }}
+              {{ t(logsLoading ? 'common.loading' : 'common.refresh') }}
             </button>
           </div>
 
           <div v-if="logs.length === 0" class="text-sm text-muted-foreground">
-            No activity recorded yet.
+            {{ t('connectionDetail.noActivity') }}
           </div>
 
           <div v-else>
             <div v-if="methodCounts.length > 0" class="mb-4">
               <p class="text-xs text-muted-foreground mb-2">
-                Methods used ({{ logs.length }} total requests):
+                {{ t('connectionDetail.methodsUsed', logs.length) }}
               </p>
               <div class="flex flex-wrap gap-2">
                 <Badge v-for="[method, count] in methodCounts" :key="method" variant="secondary">
@@ -511,7 +551,7 @@ function formatTime(ts: string) {
               >
                 <div class="flex items-center gap-2">
                   <Badge :variant="resultVariant(log.result)" class="text-[10px]">
-                    {{ log.result }}
+                    {{ statusText(log.result) }}
                   </Badge>
                   <span class="font-mono">
                     {{ log.method }}{{ log.eventKind != null ? `:${log.eventKind}` : '' }}
@@ -528,47 +568,55 @@ function formatTime(ts: string) {
               :to="`/connections/${connection.id}/logs`"
               class="block text-sm text-primary hover:underline mt-3"
             >
-              View all {{ logs.length }}+ logs →
+              {{ t('connectionDetail.viewAllLogs', { count: logs.length }) }}
             </router-link>
           </div>
         </Card>
 
         <!-- Relays -->
         <Card>
-          <h2 class="text-lg font-semibold mb-2">Relays</h2>
+          <h2 class="text-lg font-semibold mb-2">
+            {{ t('connectionDetail.relays') }}
+          </h2>
           <p class="text-sm text-muted-foreground mb-4">
-            The bunker always listens on
-            <router-link to="/settings/relays" class="text-primary hover:underline"
-              >your own relays</router-link
-            >. Relays added here come on top of those, for this app. Removing one the app depends on
-            cuts it off.
+            <i18n-t keypath="connectionDetail.relaysHelp" scope="global">
+              <template #ownRelays>
+                <router-link to="/settings/relays" class="text-primary hover:underline">{{
+                  t('connectionDetail.ownRelays')
+                }}</router-link>
+              </template>
+            </i18n-t>
           </p>
           <p v-if="relays.length === 0" class="text-sm text-muted-foreground mb-4">
-            Using only your own relays.
+            {{ t('connectionDetail.onlyOwnRelays') }}
           </p>
           <RelayListEditor v-model="relays" :nsec-key-id="connection.nsecKeyId" />
           <p v-if="relaysError" class="text-sm text-destructive mb-4">
             {{ relaysError }}
           </p>
-          <div class="flex items-center gap-3">
+          <div class="flex flex-wrap items-center gap-3">
             <Button :loading="relaysSaving" :disabled="!relaysChanged" @click="saveRelays">
-              {{ relaysSaved ? 'Saved!' : 'Save Relays' }}
+              {{ t(relaysSaved ? 'common.saved' : 'connectionDetail.saveRelays') }}
             </Button>
             <Button v-if="relays.length > 0" variant="ghost" @click="relays = []">
-              Use only my own relays
+              {{ t('connectionDetail.useOwnRelays') }}
             </Button>
           </div>
         </Card>
 
         <!-- Options -->
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Options</h2>
+          <h2 class="text-lg font-semibold mb-4">
+            {{ t('connectionDetail.options') }}
+          </h2>
           <div class="space-y-4">
             <div class="flex items-center justify-between">
               <div>
-                <div class="font-medium text-sm">Detailed Logging</div>
+                <div class="font-medium text-sm">
+                  {{ t('connectionDetail.detailedLogging') }}
+                </div>
                 <div class="text-xs text-muted-foreground">
-                  Log all RPC calls for this connection
+                  {{ t('connectionDetail.detailedLoggingHelp') }}
                 </div>
               </div>
               <button
@@ -591,7 +639,9 @@ function formatTime(ts: string) {
 
         <!-- Danger -->
         <Card>
-          <h2 class="text-lg font-semibold mb-4">Danger Zone</h2>
+          <h2 class="text-lg font-semibold mb-4">
+            {{ t('connectionDetail.dangerZone') }}
+          </h2>
           <div class="space-y-3">
             <Button
               v-if="connection.status === 'ACTIVE'"
@@ -599,7 +649,7 @@ function formatTime(ts: string) {
               class="w-full"
               @click="revokeConnection"
             >
-              Revoke Connection
+              {{ t('connectionDetail.revokeConnection') }}
             </Button>
             <Button
               v-if="connection.status === 'REVOKED'"
@@ -607,10 +657,10 @@ function formatTime(ts: string) {
               class="w-full"
               @click="reactivateConnection"
             >
-              Reactivate Connection
+              {{ t('connectionDetail.reactivateConnection') }}
             </Button>
             <Button variant="destructive" class="w-full" @click="promptDeleteConnection">
-              Delete Connection
+              {{ t('connectionDetail.deleteConnection') }}
             </Button>
           </div>
         </Card>
@@ -622,15 +672,15 @@ function formatTime(ts: string) {
   <AlertDialog v-model:open="deleteConfirmOpen">
     <AlertDialogContent>
       <AlertDialogHeader>
-        <AlertDialogTitle>Delete connection?</AlertDialogTitle>
+        <AlertDialogTitle>{{ t('connectionDetail.deleteTitle') }}</AlertDialogTitle>
         <AlertDialogDescription>
-          This action cannot be undone. The connection will be permanently deleted.
+          {{ t('connectionDetail.deleteHelp') }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter>
-        <AlertDialogCancel>Cancel</AlertDialogCancel>
+        <AlertDialogCancel>{{ t('common.cancel') }}</AlertDialogCancel>
         <AlertDialogAction variant="destructive" @click.prevent="confirmDeleteConnection">
-          {{ deleting ? 'Deleting…' : 'Delete' }}
+          {{ t(deleting ? 'common.deleting' : 'common.delete') }}
         </AlertDialogAction>
       </AlertDialogFooter>
     </AlertDialogContent>

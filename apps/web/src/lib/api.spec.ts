@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { api } from './api';
+import { ApiError } from './errors';
 import { $auth } from '@/stores/auth';
 
 const mockFetch = vi.fn();
@@ -32,13 +33,24 @@ describe('ApiClient', () => {
     expect(result).toEqual(data);
   });
 
-  it('should throw on non-ok response', async () => {
+  it('should throw the status and code of a failed request', async () => {
     mockFetch.mockResolvedValueOnce({
       ok: false,
-      statusText: 'Forbidden',
-      json: () => Promise.resolve({ message: 'Forbidden' }),
+      status: 403,
+      json: () => Promise.resolve({ message: 'Not allowed', code: 'REGISTRATION_DISABLED' }),
     });
-    await expect(api.get('/users/me')).rejects.toThrow();
+    await expect(api.get('/users/me')).rejects.toMatchObject({
+      message: 'Not allowed',
+      status: 403,
+      code: 'REGISTRATION_DISABLED',
+    });
+  });
+
+  it('should throw status 0 when the server cannot be reached', async () => {
+    mockFetch.mockRejectedValueOnce(new TypeError('Load failed'));
+    const error = await api.delete('/connections/1').catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 0 });
   });
 
   it('should send body and Content-Type on post', async () => {

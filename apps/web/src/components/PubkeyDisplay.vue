@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { QrCode } from '@lucide/vue';
 import { hexToNpub } from '@/lib/pubkey';
+
+const { t } = useI18n();
 
 const props = withDefaults(
   defineProps<{
@@ -49,7 +52,7 @@ const displayValue = computed(() => {
 
 const fullValue = computed(() => (showHex.value ? props.pubkey : npub.value));
 
-const copyTitle = computed(() => (showHex.value ? 'Click to show npub' : 'Click to show hex'));
+const copyTitle = computed(() => t(showHex.value ? 'pubkey.showNpub' : 'pubkey.showHex'));
 
 // QR code for current full value
 watch(
@@ -112,7 +115,7 @@ onUnmounted(() => {
     <button
       type="button"
       class="p-0.5 rounded text-muted-foreground hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-      title="Show QR code"
+      :title="t('pubkey.showQr')"
       @click="openQr"
     >
       <QrCode class="w-4 h-4" />
@@ -126,7 +129,7 @@ onUnmounted(() => {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="QR code"
+      :aria-label="t('pubkey.qr')"
       @click.self="closeQr"
       @keydown.escape="closeQr"
     >
@@ -135,12 +138,12 @@ onUnmounted(() => {
         @keydown.escape="closeQr"
       >
         <p class="text-sm text-muted-foreground font-mono break-all text-center max-w-[280px]">
-          {{ showHex ? 'Hex pubkey' : 'npub' }}
+          {{ showHex ? t('pubkey.hex') : 'npub' }}
         </p>
         <img
           v-if="qrDataUrl"
           :src="qrDataUrl"
-          alt="QR code"
+          :alt="t('pubkey.qr')"
           class="w-64 h-64 rounded border border-border bg-white"
         />
         <p class="text-xs text-muted-foreground font-mono break-all text-center max-w-[280px]">
@@ -151,7 +154,7 @@ onUnmounted(() => {
           class="text-sm text-primary hover:underline focus:outline-none focus:ring-2 focus:ring-ring rounded px-2 py-1"
           @click="closeQr"
         >
-          Close
+          {{ t('common.close') }}
         </button>
       </div>
     </div>

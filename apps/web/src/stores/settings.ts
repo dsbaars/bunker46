@@ -1,5 +1,7 @@
 import { atom } from 'nanostores';
 import localforage from 'localforage';
+import type { UserSettingsDto } from '@bunker46/shared-types';
+import { useUiStore } from './ui.js';
 
 const settingsStorage = localforage.createInstance({ name: 'bunker46-settings' });
 
@@ -8,7 +10,7 @@ interface SettingsState {
   timeFormat: string;
 }
 
-const DEFAULTS: SettingsState = { dateFormat: 'MM/DD/YYYY', timeFormat: '12h' };
+const DEFAULTS: SettingsState = { dateFormat: 'locale', timeFormat: '12h' };
 
 const $settings = atom<SettingsState>({ ...DEFAULTS });
 
@@ -38,9 +40,9 @@ export function useSettingsStore() {
           headers: { Authorization: `Bearer ${accessToken}` },
         });
         if (!res.ok) return;
-        const data: SettingsState = await res.json();
-        $settings.set(data);
-        settingsStorage.setItem('settings', data);
+        const { dateFormat, timeFormat, language }: UserSettingsDto = await res.json();
+        this.set({ dateFormat, timeFormat });
+        if (language) await useUiStore().setLanguage(language);
       } catch {
         // keep local cache
       }

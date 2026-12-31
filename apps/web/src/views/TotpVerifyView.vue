@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { useRouter } from 'vue-router';
+import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { api } from '@/lib/api';
 import Button from '@/components/ui/Button.vue';
 import Input from '@/components/ui/Input.vue';
 import Card from '@/components/ui/Card.vue';
+import { errorText } from '@/lib/errors';
+
+const { t } = useI18n();
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -29,7 +33,7 @@ async function handleVerify() {
     await settings.load(res.accessToken);
     router.push('/dashboard');
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Invalid code';
+    error.value = errorText(err, 'totpVerify.errors.invalidCode');
   } finally {
     loading.value = false;
   }
@@ -39,14 +43,18 @@ async function handleVerify() {
 <template>
   <div class="w-full max-w-md mx-auto">
     <div class="text-center mb-8">
-      <h1 class="text-2xl font-bold">Two-Factor Authentication</h1>
-      <p class="text-muted-foreground mt-2">Enter the 6-digit code from your authenticator app</p>
+      <h1 class="text-2xl font-bold">
+        {{ t('totpVerify.title') }}
+      </h1>
+      <p class="text-muted-foreground mt-2">
+        {{ t('totpVerify.subtitle') }}
+      </p>
     </div>
 
     <Card>
       <form class="space-y-4" @submit.prevent="handleVerify">
         <div>
-          <label class="text-sm font-medium mb-1.5 block">TOTP Code</label>
+          <label class="text-sm font-medium mb-1.5 block">{{ t('totpVerify.code') }}</label>
           <Input
             v-model="code"
             placeholder="000000"
@@ -58,7 +66,9 @@ async function handleVerify() {
         <p v-if="error" class="text-sm text-destructive">
           {{ error }}
         </p>
-        <Button :loading="loading" class="w-full"> Verify </Button>
+        <Button :loading="loading" class="w-full">
+          {{ t('common.verify') }}
+        </Button>
       </form>
     </Card>
   </div>

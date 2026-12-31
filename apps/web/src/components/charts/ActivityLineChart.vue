@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Line } from 'vue-chartjs';
 import {
   Chart as ChartJS,
@@ -14,6 +15,8 @@ import {
 } from 'chart.js';
 import { getChartTheme, withAlpha } from './chartTheme';
 
+const { t } = useI18n();
+
 ChartJS.register(Title, Tooltip, Filler, LineElement, PointElement, CategoryScale, LinearScale);
 
 const props = defineProps<{
@@ -26,7 +29,7 @@ const chartData = computed(() => {
     labels: props.data.map((d) => d.label),
     datasets: [
       {
-        label: 'Signing actions',
+        label: t('dashboard.charts.signingActions'),
         data: props.data.map((d) => d.count),
         borderColor: theme.primary,
         backgroundColor: withAlpha(theme.primary, 0.15),

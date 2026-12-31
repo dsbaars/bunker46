@@ -1,9 +1,13 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { api } from '@/lib/api';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import RelayListEditor from '@/components/RelayListEditor.vue';
+import { errorText } from '@/lib/errors';
+
+const { t } = useI18n();
 
 interface RelayInfo {
   id: string;
@@ -55,7 +59,7 @@ async function saveSharing() {
     setTimeout(() => (sharingSaved.value = false), 2000);
   } catch (err) {
     shareConnections.value = !shareConnections.value;
-    sharingError.value = err instanceof Error ? err.message : 'Failed to save';
+    sharingError.value = errorText(err, 'errors.saveFailed');
   } finally {
     sharingSaving.value = false;
   }
@@ -69,7 +73,7 @@ async function saveRelays() {
     saved.value = true;
     setTimeout(() => (saved.value = false), 2000);
   } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to save';
+    error.value = errorText(err, 'errors.saveFailed');
   } finally {
     saving.value = false;
   }
@@ -78,26 +82,32 @@ async function saveRelays() {
 
 <template>
   <div>
-    <h1 class="text-2xl font-bold mb-6">Relay Configuration</h1>
+    <h1 class="text-2xl font-bold mb-6">
+      {{ t('relays.title') }}
+    </h1>
 
-    <div v-if="loading" class="text-muted-foreground">Loading...</div>
+    <div v-if="loading" class="text-muted-foreground">
+      {{ t('common.loading') }}
+    </div>
 
     <div v-else class="space-y-6 max-w-2xl">
       <Card>
-        <h2 class="text-lg font-semibold mb-2">Active Relays</h2>
+        <h2 class="text-lg font-semibold mb-2">
+          {{ t('relays.active') }}
+        </h2>
         <p class="text-sm text-muted-foreground mb-4">
-          These relays apply to your account when generating
-          <code class="text-primary">bunker://</code>
-          URIs and listening for NIP-46 signing requests. Changes take effect after saving. Apps
-          keep using the relays they were paired with, so an app that only knows a relay you remove
-          can no longer reach the bunker.
+          <i18n-t keypath="relays.activeHelp" scope="global">
+            <template #scheme>
+              <code class="text-primary">bunker://</code>
+            </template>
+          </i18n-t>
         </p>
 
         <div
           v-if="relays.length === 0"
           class="text-sm text-muted-foreground mb-4 p-3 rounded-lg bg-muted/50"
         >
-          No relays configured. Default relays will be used.
+          {{ t('relays.empty') }}
         </div>
 
         <RelayListEditor v-model="relays" :defaults="defaults" />
@@ -106,16 +116,20 @@ async function saveRelays() {
           {{ error }}
         </p>
 
-        <div class="flex items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3">
           <Button :loading="saving" @click="saveRelays">
-            {{ saved ? 'Saved!' : 'Save Relays' }}
+            {{ t(saved ? 'common.saved' : 'relays.save') }}
           </Button>
-          <Button variant="ghost" @click="resetToDefaults"> Reset to Defaults </Button>
+          <Button variant="ghost" @click="resetToDefaults">
+            {{ t('relays.reset') }}
+          </Button>
         </div>
       </Card>
 
       <Card>
-        <h2 class="text-lg font-semibold mb-2">Relay Connections</h2>
+        <h2 class="text-lg font-semibold mb-2">
+          {{ t('relays.connections') }}
+        </h2>
         <label class="flex items-start gap-3 cursor-pointer">
           <input
             v-model="shareConnections"
@@ -125,24 +139,26 @@ async function saveRelays() {
             @change="saveSharing"
           />
           <span>
-            <span class="text-sm font-medium">Share relay connections between keys</span>
+            <span class="text-sm font-medium">{{ t('relays.share') }}</span>
             <span class="block text-sm text-muted-foreground mt-1">
-              Uses one connection per relay for all your keys. Turn this off to give every key its
-              own connection. Apps connected to the same key always share, and relays that require a
-              login (NIP-42) always get a connection per key.
+              {{ t('relays.shareHelp') }}
             </span>
           </span>
         </label>
-        <p v-if="sharingSaved" class="text-sm text-green-600 dark:text-green-400 mt-3">Saved!</p>
+        <p v-if="sharingSaved" class="text-sm text-green-600 dark:text-green-400 mt-3">
+          {{ t('common.saved') }}
+        </p>
         <p v-if="sharingError" class="text-sm text-destructive mt-3">
           {{ sharingError }}
         </p>
       </Card>
 
       <Card>
-        <h2 class="text-lg font-semibold mb-2">Default Relays</h2>
+        <h2 class="text-lg font-semibold mb-2">
+          {{ t('relays.defaults') }}
+        </h2>
         <p class="text-sm text-muted-foreground mb-3">
-          These are the built-in default relays used when no custom relays are configured.
+          {{ t('relays.defaultsHelp') }}
         </p>
         <div class="space-y-1">
           <div

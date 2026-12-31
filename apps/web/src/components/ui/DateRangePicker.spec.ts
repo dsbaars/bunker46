@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils';
 import type { CustomRange } from '@bunker46/shared-types';
+import { applyLanguage } from '@/i18n';
 import DateRangePicker from './DateRangePicker.vue';
 
 enableAutoUnmount(afterEach);
@@ -85,5 +86,29 @@ describe('DateRangePicker', () => {
     const field = () => document.querySelector('[aria-label="Period"]')!.textContent;
     await openPicker({ from: '2026-12-03', to: '2026-12-15' });
     expect(field()?.replace(/\s/g, '')).toContain('3/12/2026');
+  });
+
+  describe('in another language', () => {
+    const field = () =>
+      document.querySelector('[aria-label="Zeitraum"]')!.textContent!.replace(/\s/g, '');
+    const weekDays = () => [...document.querySelectorAll('th')].map((th) => th.textContent?.trim());
+    const range = { from: '2026-12-03', to: '2026-12-15' };
+
+    beforeEach(() => applyLanguage('de'));
+    afterEach(() => applyLanguage('en'));
+
+    it('follows the locale', async () => {
+      await openPicker(range, 'locale');
+      expect(field()).toContain('3.12.2026');
+      expect(weekDays()[0]).toBe('Mo');
+      expect(document.body.textContent).toContain('Dezember 2026');
+    });
+
+    it('keeps the order of a fixed format', async () => {
+      await openPicker(range, 'MM/DD/YYYY');
+      expect(field()).toContain('12/3/2026');
+      expect(weekDays()[0]).toBe('So');
+      expect(document.body.textContent).toContain('Dezember 2026');
+    });
   });
 });

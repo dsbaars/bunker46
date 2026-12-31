@@ -1,6 +1,7 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 import type { RelayStatusDto } from '@bunker46/shared-types';
 import { api } from '@/lib/api';
+import { errorText } from '@/lib/errors';
 
 /** The server checks its relays every 30 seconds. */
 const REFRESH_MS = 30_000;
@@ -35,7 +36,7 @@ export function useRelayStatus() {
     try {
       result = await api.post<TestResult>('/bunker/relays/test', { url, nsecKeyId });
     } catch (err) {
-      const error = err instanceof Error ? err.message : 'Test failed';
+      const error = errorText(err, 'relays.errors.test');
       result = { url, online: null, requiresAuth: known?.requiresAuth ?? false, error };
     } finally {
       testing.value[url] = false;

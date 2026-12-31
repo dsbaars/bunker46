@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Bar } from 'vue-chartjs';
 import {
   Chart as ChartJS,
@@ -11,6 +12,8 @@ import {
   type ChartOptions,
 } from 'chart.js';
 import { getChartTheme, withAlpha } from './chartTheme';
+
+const { t } = useI18n();
 
 ChartJS.register(Title, Tooltip, BarElement, CategoryScale, LinearScale);
 
@@ -25,7 +28,7 @@ const chartData = computed(() => {
     labels: entries.map(([method]) => method),
     datasets: [
       {
-        label: 'Calls',
+        label: t('dashboard.charts.calls'),
         data: entries.map(([, count]) => count),
         backgroundColor: entries.map((_, i) =>
           withAlpha(theme.palette[i % theme.palette.length] ?? theme.primary, 0.8),

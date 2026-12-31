@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { LanguageSchema, type Language } from './language.js';
+import { LANGUAGES, type Language } from './language.js';
 
 export const LoginRequestSchema = z.object({
   username: z.string().min(3).max(64),
@@ -39,6 +39,8 @@ export interface UserProfileDto {
 /** `locale` writes dates as is usual in the user's language and region. */
 export const DATE_FORMATS = ['locale', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'] as const;
 export const TIME_FORMATS = ['12h', '24h'] as const;
+
+export const LanguageSchema = z.enum(LANGUAGES);
 
 export interface UserSettingsDto {
   dateFormat: string;

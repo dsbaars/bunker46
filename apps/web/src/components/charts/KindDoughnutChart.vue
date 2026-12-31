@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Doughnut } from 'vue-chartjs';
 import { Chart as ChartJS, Title, Tooltip, Legend, ArcElement, type ChartOptions } from 'chart.js';
 import { getChartTheme, withAlpha } from './chartTheme';
+
+const { t } = useI18n();
 
 ChartJS.register(Title, Tooltip, Legend, ArcElement);
 
@@ -16,7 +19,7 @@ const chartData = computed(() => {
   const theme = getChartTheme();
   const entries = Object.entries(props.data).sort((a, b) => b[1] - a[1]);
   return {
-    labels: entries.map(([kind]) => `Kind ${kind}`),
+    labels: entries.map(([kind]) => t('dashboard.charts.kind', { kind })),
     datasets: [
       {
         data: entries.map(([, count]) => count),
@@ -61,7 +64,7 @@ const chartOptions = computed((): ChartOptions<'doughnut'> => {
         callbacks: {
           label: (ctx) => {
             const pct = total.value > 0 ? ((ctx.parsed / total.value) * 100).toFixed(1) : '0';
-            return ` ${ctx.parsed} calls (${pct}%)`;
+            return ` ${t('dashboard.charts.callsShare', { percent: pct }, ctx.parsed)}`;
           },
         },
       },

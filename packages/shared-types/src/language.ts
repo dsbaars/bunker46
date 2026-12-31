@@ -1,9 +1,8 @@
-import { z } from 'zod';
+// The web interface loads this file on its own before it shows anything, so keep Zod out of it.
 
 /** Languages of the web interface. English is the source; a missing text falls back to it. */
 export const LANGUAGES = ['en', 'nl', 'de', 'fr', 'es'] as const;
-export const LanguageSchema = z.enum(LANGUAGES);
-export type Language = z.infer<typeof LanguageSchema>;
+export type Language = (typeof LANGUAGES)[number];
 export const DEFAULT_LANGUAGE: Language = 'en';
 
 /** The supported language of a locale such as `de-AT`, or null when there is none. */
