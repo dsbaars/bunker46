@@ -1,10 +1,12 @@
-# CI: install, lint, format check, build, unit tests, migrations + DB integration tests, e2e (Playwright)
+# CI: install, lint, format check, build, unit tests, migrations + DB integration tests, e2e (Playwright),
+# then multi-arch Docker images (published to GHCR on main and on version tags)
 # Uses latest action versions; Node 24 + pnpm 10 per package.json engines.
 name: CI
 
 on:
   push:
     branches: [main, master]
+    tags: ['v*']
   pull_request:
     branches: [main, master]
 
@@ -220,3 +222,37 @@ jobs:
         env:
           CI: true
           E2E_USE_PREVIEW: '1'
+
+  # Builds each platform on a native runner and combines them into one signed multi-arch image.
+  # Pull requests only build, to catch a broken Dockerfile; nothing is pushed.
+  # Tags: main -> edge; v1.2.3 -> 1.2.3, 1.2 and latest.
+  docker:
+    name: Docker (${{ matrix.app }})
+    needs: [lint-and-build, test, integration, e2e]
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [server, web]
+    permissions:
+      contents: read
+      packages: write # push to GHCR
+      id-token: write # sign the provenance attestation
+    uses: docker/github-builder/.github/workflows/build.yml@v1
+    with:
+      output: image
+      push: ${{ github.event_name != 'pull_request' }}
+      file: apps/${{ matrix.app }}/Dockerfile
+      platforms: linux/amd64,linux/arm64
+      set-meta-labels: true
+      set-meta-annotations: true
+      meta-images: ghcr.io/${{ github.repository_owner }}/bunker46-${{ matrix.app }}
+      meta-tags: |
+        type=edge,branch=main
+        type=semver,pattern={{version}}
+        type=semver,pattern={{major}}.{{minor}}
+        type=ref,event=pr
+    secrets:
+      registry-auths: |
+        - registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}

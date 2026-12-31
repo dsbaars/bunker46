@@ -65,7 +65,8 @@ bunker46/
 │   ├── config/          # Environment config & constants
 │   ├── tsconfig/        # Shared TypeScript configs
 │   └── eslint-config/   # Shared ESLint configs
-├── docker-compose.yml   # Production Docker Compose
+├── docker-compose.yml   # Production Docker Compose (builds from source)
+├── docker-compose.ghcr.yml # Production Docker Compose with prebuilt images
 └── docker-compose.dev.yml # Dev services (DB, Redis)
 ```
 
@@ -143,6 +144,10 @@ pnpm lint:security
 secrets and does not publish the database/Redis ports to the host, so it will refuse to start until
 you provide strong secrets.
 
+It builds the images from source. That is the recommended way to run Bunker46: it holds your private
+keys, and this way you run exactly the code you checked out. If you would rather not build, use the
+[prebuilt images](#prebuilt-images).
+
 ```bash
 # 1. Generate strong secrets and write them to a .env next to docker-compose.yml
 cat > .env <<EOF
@@ -164,6 +169,46 @@ open http://localhost:8080
 
 > ⚠️ `ENCRYPTION_KEY` protects the stored Nostr private keys. If you lose or change it, existing
 > encrypted keys can no longer be decrypted. Back it up and rotate deliberately.
+
+#### Prebuilt images
+
+Each release is published to the GitHub Container Registry for `linux/amd64` and `linux/arm64`, as
+`ghcr.io/dsbaars/bunker46-server` and `ghcr.io/dsbaars/bunker46-web`. You do not need to clone the
+repository; `docker-compose.ghcr.yml` and a `.env` are enough:
+
+> **Before the first release:** `latest` does not exist until the first version tag is published. Until
+> then, set `BUNKER46_VERSION=edge` in `.env`. The images can only be pulled without a login once both
+> packages are public on GHCR; before that, the pull fails with `denied`.
+
+```bash
+# 1. Download the compose file into an empty directory
+mkdir bunker46 && cd bunker46
+curl -fLO https://raw.githubusercontent.com/dsbaars/bunker46/main/docker-compose.ghcr.yml
+
+# 2. Create the .env as in step 1 above
+
+# 3. Pull and start all services
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+Set `BUNKER46_VERSION` in `.env` to choose the image tag:
+
+| Tag      | Contents                                                  |
+| -------- | --------------------------------------------------------- |
+| `latest` | The latest release (default)                              |
+| `1.2.3`  | Exactly that release; `1.2` follows its patch releases    |
+| `edge`   | The current `main` branch, may contain unreleased changes |
+
+To update, back up the database first, because the server applies database migrations when it starts:
+
+```bash
+docker compose -f docker-compose.ghcr.yml exec -T db pg_dump -U bunker46 bunker46 > backup.sql
+docker compose -f docker-compose.ghcr.yml pull
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+To switch between building and prebuilt images, run the other compose file from the same directory
+with the same `.env`. Both use the same database volume.
 
 **Production deployment checklist:**
 

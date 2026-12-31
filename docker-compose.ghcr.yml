@@ -1,0 +1,83 @@
+# Runs the prebuilt images from GHCR instead of building from source (docker-compose.yml, recommended).
+# Needs only this file and a .env with the secrets; see "Prebuilt images" in the README.
+# Keep the services in sync with docker-compose.yml.
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: bunker46
+      POSTGRES_PASSWORD: bunker46
+      POSTGRES_DB: bunker46
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # Not published to the host: the server reaches Postgres over the internal Docker network
+    # (db:5432).
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U bunker46']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:8-alpine
+    restart: unless-stopped
+    # Not published to the host: only reachable over the internal Docker network (redis:6379).
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  server:
+    restart: unless-stopped
+    image: ghcr.io/dsbaars/bunker46-server:${BUNKER46_VERSION:-latest}
+    # The web (Caddy) service reaches the API over the internal Docker network (server:3000);
+    # bind the host port to loopback only so the API is not exposed on the public interface.
+    ports:
+      - '127.0.0.1:3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOST: 0.0.0.0
+      DATABASE_URL: postgresql://bunker46:bunker46@db:5432/bunker46
+      # Secrets have NO defaults on purpose: the server fails to start unless you provide strong
+      # values (e.g. in a .env file next to this compose). Generate with `openssl rand -base64 48`.
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET to a strong random value (openssl rand -base64 48)}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?set JWT_REFRESH_SECRET to a strong random value}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?set ENCRYPTION_KEY to a strong random value (openssl rand -base64 48)}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
+      # Defaults to Secure refresh cookies in production. Set COOKIE_SECURE=false when serving over
+      # plain HTTP on a trusted network (e.g. http://host:8080), otherwise the browser drops the Secure
+      # cookie and users are logged out on every page reload. Prefer serving over HTTPS.
+      COOKIE_SECURE: ${COOKIE_SECURE:-}
+      # Set to true only when the app is reachable solely through a trusted reverse proxy.
+      TRUST_PROXY: ${TRUST_PROXY:-false}
+      REDIS_URL: redis://redis:6379
+      WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-Bunker46}
+      WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+      WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8080}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Public sign-ups disabled by default in production; the very first account can still be
+      # created (first-run bootstrap). Set ALLOW_REGISTRATION=true to allow open registration.
+      ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+      # Comma-separated wss:// relay URLs when none are stored in DB; omit for built-in defaults
+      NOSTR_DEFAULT_RELAYS: ${NOSTR_DEFAULT_RELAYS:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    restart: unless-stopped
+    image: ghcr.io/dsbaars/bunker46-web:${BUNKER46_VERSION:-latest}
+    ports:
+      - '8080:8080'
+    depends_on:
+      - server
+
+volumes:
+  pgdata:
