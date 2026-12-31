@@ -1,4 +1,9 @@
-import type { ActivityBucketUnit, CustomRange, DashboardPreset } from '@bunker46/shared-types';
+import {
+  DEFAULT_LANGUAGE,
+  type ActivityBucketUnit,
+  type CustomRange,
+  type DashboardPreset,
+} from '@bunker46/shared-types';
 
 /**
  * Turns the period chosen on the dashboard into instants and chart points.
@@ -86,13 +91,18 @@ function nextBucketDate(date: string, unit: 'day' | 'week' | 'month'): string {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
 }
 
-export function resolvePeriod(request: PeriodRequest, now: Date, tz?: string): Period {
+export function resolvePeriod(
+  request: PeriodRequest,
+  now: Date,
+  tz?: string,
+  locale: string = DEFAULT_LANGUAGE,
+): Period {
   const timeZone = resolveTimeZone(tz);
   const clock = createClock(timeZone);
   const nowMs = now.getTime();
 
   const labeller = (options: Intl.DateTimeFormatOptions) => {
-    const format = new Intl.DateTimeFormat('en', { timeZone, ...options });
+    const format = new Intl.DateTimeFormat(locale, { timeZone, ...options });
     return (ms: number) => ({ start: new Date(ms), label: format.format(ms) });
   };
   const timeOptions = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;

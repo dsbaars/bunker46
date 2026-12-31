@@ -1,9 +1,24 @@
-import { Controller, Get, Patch, Body, UseGuards, Req, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Patch,
+  Body,
+  UseGuards,
+  Req,
+  HttpCode,
+  HttpStatus,
+} from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { UsersService } from './users.service.js';
-import type { UserProfileDto, UserSettingsDto } from '@bunker46/shared-types';
+import { withCode } from '../common/with-code.js';
+import {
+  UpdateUserSettingsSchema,
+  type UserProfileDto,
+  type UserSettingsDto,
+} from '@bunker46/shared-types';
 import type { FastifyRequest } from 'fastify';
 
 @ApiTags('users')
@@ -55,8 +70,12 @@ export class UsersController {
   @HttpCode(HttpStatus.OK)
   async updateSettings(
     @Req() req: FastifyRequest & { user: { sub: string } },
-    @Body() body: { dateFormat?: string; timeFormat?: string },
+    @Body() body: unknown,
   ): Promise<UserSettingsDto> {
-    return this.usersService.updateUserSettings(req.user.sub, body);
+    const parsed = UpdateUserSettingsSchema.safeParse(body);
+    if (!parsed.success) {
+      throw withCode(new BadRequestException('Invalid settings'), 'SETTINGS_INVALID');
+    }
+    return this.usersService.updateUserSettings(req.user.sub, parsed.data);
   }
 }

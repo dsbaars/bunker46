@@ -67,6 +67,15 @@ describe('resolvePeriod', () => {
     ]);
   });
 
+  it('writes the labels in the given language', () => {
+    const inLocale = (request: Parameters<typeof resolvePeriod>[0], locale: string) =>
+      labels(resolvePeriod(request, now, AMS, locale));
+    expect(inLocale({ range: '7d' }, 'nl-NL')).toEqual(['vr', 'za', 'zo', 'ma', 'di', 'wo', 'do']);
+    expect(inLocale({ range: '1h' }, 'fr-FR').at(-1)).toBe('23:30');
+    const months = { range: 'custom', from: '2025-11-15', to: '2026-12-20' } as const;
+    expect(inLocale(months, 'es-ES')[2]).toBe('ene 2026');
+  });
+
   it('gives a day with a clock change 23 or 25 hours', () => {
     expect(custom('2026-03-29', '2026-03-29').buckets).toHaveLength(23);
     expect(custom('2026-10-25', '2026-10-25').buckets).toHaveLength(25);

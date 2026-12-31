@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { getPublicKey } from 'nostr-tools/pure';
+import { withCode } from '../common/with-code.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
 import { EventsService } from '../events/events.service.js';
@@ -18,13 +19,13 @@ import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunk
  */
 function parseSecretKey(nsecHex: unknown): { nsecHex: string; publicKey: string } {
   if (typeof nsecHex !== 'string' || !/^[0-9a-f]{64}$/i.test(nsecHex)) {
-    throw new BadRequestException('nsecHex must be 64 hex characters');
+    throw withCode(new BadRequestException('nsecHex must be 64 hex characters'), 'KEY_INVALID');
   }
   const normalized = nsecHex.toLowerCase();
   try {
     return { nsecHex: normalized, publicKey: getPublicKey(hexToBytes(normalized)) };
   } catch {
-    throw new BadRequestException('nsecHex is not a valid secret key');
+    throw withCode(new BadRequestException('nsecHex is not a valid secret key'), 'KEY_INVALID');
   }
 }
 
@@ -44,7 +45,7 @@ export class ConnectionsService {
   async addNsecKey(userId: string, nsecHex: unknown, publicKey: unknown, label: string) {
     const key = parseSecretKey(nsecHex);
     if (typeof publicKey !== 'string' || publicKey.toLowerCase() !== key.publicKey) {
-      throw new BadRequestException('publicKey does not match nsecHex');
+      throw withCode(new BadRequestException('publicKey does not match nsecHex'), 'KEY_INVALID');
     }
     const encryptedNsec = this.encryption.encrypt(key.nsecHex);
     return this.prisma.nsecKey.create({
@@ -88,7 +89,7 @@ export class ConnectionsService {
     // have the bunker sign/decrypt with the victim's private key. Scope the lookup by userId so a
     // foreign or non-existent key is indistinguishable.
     const key = await this.prisma.nsecKey.findFirst({ where: { id: nsecKeyId, userId } });
-    if (!key) throw new NotFoundException('Key not found');
+    if (!key) throw withCode(new NotFoundException('Key not found'), 'KEY_NOT_FOUND');
 
     const conn = await this.prisma.bunkerConnection.create({
       data: {
@@ -148,7 +149,8 @@ export class ConnectionsService {
         logs: { take: 20, orderBy: { createdAt: 'desc' } },
       },
     });
-    if (!conn || conn.userId !== userId) throw new NotFoundException('Connection not found');
+    if (!conn || conn.userId !== userId)
+      throw withCode(new NotFoundException('Connection not found'), 'CONNECTION_NOT_FOUND');
     return conn;
   }
 
@@ -263,7 +265,8 @@ export class ConnectionsService {
 
   async setRelays(connectionId: string, userId: string, relays: string[]) {
     const conn = await this.prisma.bunkerConnection.findUnique({ where: { id: connectionId } });
-    if (!conn || conn.userId !== userId) throw new NotFoundException('Connection not found');
+    if (!conn || conn.userId !== userId)
+      throw withCode(new NotFoundException('Connection not found'), 'CONNECTION_NOT_FOUND');
     await this.prisma.bunkerConnection.update({ where: { id: connectionId }, data: { relays } });
   }
 
@@ -282,7 +285,8 @@ export class ConnectionsService {
 
   async updateNsecKeyLabel(nsecKeyId: string, userId: string, label: string) {
     const key = await this.prisma.nsecKey.findUnique({ where: { id: nsecKeyId } });
-    if (!key || key.userId !== userId) throw new NotFoundException('Key not found');
+    if (!key || key.userId !== userId)
+      throw withCode(new NotFoundException('Key not found'), 'KEY_NOT_FOUND');
     return this.prisma.nsecKey.update({
       where: { id: nsecKeyId },
       data: { label },
@@ -293,11 +297,15 @@ export class ConnectionsService {
   /** Returns the public key of the deleted key. */
   async deleteNsecKey(nsecKeyId: string, userId: string): Promise<string> {
     const key = await this.prisma.nsecKey.findUnique({ where: { id: nsecKeyId } });
-    if (!key || key.userId !== userId) throw new NotFoundException('Key not found');
+    if (!key || key.userId !== userId)
+      throw withCode(new NotFoundException('Key not found'), 'KEY_NOT_FOUND');
     const connectionCount = await this.prisma.bunkerConnection.count({ where: { nsecKeyId } });
     if (connectionCount > 0) {
-      throw new ForbiddenException(
-        'Cannot delete key with active connections. Remove connections first.',
+      throw withCode(
+        new ForbiddenException(
+          'Cannot delete key with active connections. Remove connections first.',
+        ),
+        'KEY_HAS_CONNECTIONS',
       );
     }
     await this.prisma.nsecKey.delete({ where: { id: nsecKeyId } });

@@ -38,11 +38,14 @@
     "tailwind-merge": "^3.7.3",
     "vue": "^3.5.48",
     "vue-chartjs": "^5.3.7",
+    "vue-i18n": "^11.7.3",
     "vue-router": "^5.7.7"
   },
   "devDependencies": {
     "@bunker46/eslint-config": "workspace:*",
     "@bunker46/tsconfig": "workspace:*",
+    "@intlify/eslint-plugin-vue-i18n": "^4.5.1",
+    "@intlify/unplugin-vue-i18n": "^11.3.0",
     "@playwright/test": "^1.66.1",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^24.19.5",

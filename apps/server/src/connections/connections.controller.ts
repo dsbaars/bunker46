@@ -16,6 +16,7 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
+import { withCode } from '../common/with-code.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { ConnectionsService } from './connections.service.js';
@@ -24,6 +25,7 @@ import {
   parsePermissionList,
   PermissionDescriptorsSchema,
   SafeRelayUrlsSchema,
+  relayUrlErrorCode,
   type PermissionDescriptor,
 } from '@bunker46/shared-types';
 import type { FastifyRequest } from 'fastify';
@@ -34,7 +36,10 @@ type AuthReq = FastifyRequest & { user: { sub: string } };
 function parseKeyLabel(label: unknown): string {
   const trimmed = typeof label === 'string' ? label.trim() : '';
   if (!trimmed || trimmed.length > 100) {
-    throw new BadRequestException('Label must be between 1 and 100 characters');
+    throw withCode(
+      new BadRequestException('Label must be between 1 and 100 characters'),
+      'KEY_LABEL_LENGTH',
+    );
   }
   return trimmed;
 }
@@ -121,15 +126,19 @@ export class ConnectionsController {
     let permissions: PermissionDescriptor[] | undefined;
     if (body.permissions !== undefined) {
       const parsed = PermissionDescriptorsSchema.safeParse(body.permissions);
-      if (!parsed.success) throw new BadRequestException('Invalid permissions');
+      if (!parsed.success)
+        throw withCode(new BadRequestException('Invalid permissions'), 'PERMISSIONS_INVALID');
       permissions = parsed.data;
     }
     let validatedRelays: string[] | undefined;
     if (body.relays != null && body.relays.length > 0) {
       const parsed = SafeRelayUrlsSchema.safeParse(body.relays);
       if (!parsed.success) {
-        throw new BadRequestException(
-          parsed.error.flatten().formErrors.join(' ') || 'Invalid relay URLs',
+        throw withCode(
+          new BadRequestException(
+            parsed.error.flatten().formErrors.join(' ') || 'Invalid relay URLs',
+          ),
+          relayUrlErrorCode(parsed.error),
         );
       }
       validatedRelays = parsed.data;
@@ -184,7 +193,10 @@ export class ConnectionsController {
   ) {
     const parsed = SafeRelayUrlsSchema.safeParse(body?.relays);
     if (!parsed.success) {
-      throw new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid relay URLs');
+      throw withCode(
+        new BadRequestException(parsed.error.issues[0]?.message ?? 'Invalid relay URLs'),
+        relayUrlErrorCode(parsed.error),
+      );
     }
     const relays = [...new Set(parsed.data)];
     await this.connectionsService.setRelays(id, req.user.sub, relays);

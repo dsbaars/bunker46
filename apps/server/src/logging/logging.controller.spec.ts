@@ -24,12 +24,22 @@ describe('LoggingController periods', () => {
       'user-1',
       { range: 'custom', from: '2026-12-01', to: '2026-12-10' },
       'UTC',
+      'en',
     );
+  });
+
+  it.each([
+    ['de-AT', 'de-AT'],
+    ['ja-JP', 'en'],
+    ['not a locale', 'en'],
+  ])('labels the chart for %s in %s', async (locale, expected) => {
+    await controller.getDashboardStats(req, '7d', 'UTC', undefined, undefined, locale);
+    expect(getDashboardStats).toHaveBeenCalledWith('user-1', { range: '7d' }, 'UTC', expected);
   });
 
   it('falls back to 7d for an unknown range', async () => {
     await controller.getDashboardStats(req, '1y');
-    expect(getDashboardStats).toHaveBeenCalledWith('user-1', { range: '7d' }, undefined);
+    expect(getDashboardStats).toHaveBeenCalledWith('user-1', { range: '7d' }, undefined, 'en');
   });
 
   it.each([

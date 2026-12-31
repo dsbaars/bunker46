@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LanguageSchema, type Language } from './language.js';
 
 export const LoginRequestSchema = z.object({
   username: z.string().min(3).max(64),
@@ -35,7 +36,20 @@ export interface UserProfileDto {
   createdAt: string;
 }
 
+/** `locale` writes dates as is usual in the user's language and region. */
+export const DATE_FORMATS = ['locale', 'MM/DD/YYYY', 'DD/MM/YYYY', 'YYYY-MM-DD'] as const;
+export const TIME_FORMATS = ['12h', '24h'] as const;
+
 export interface UserSettingsDto {
   dateFormat: string;
   timeFormat: string;
+  /** Null until the user chooses one. The web interface then follows the browser. */
+  language: Language | null;
 }
+
+export const UpdateUserSettingsSchema = z.object({
+  dateFormat: z.enum(DATE_FORMATS).optional(),
+  timeFormat: z.enum(TIME_FORMATS).optional(),
+  language: LanguageSchema.optional(),
+});
+export type UpdateUserSettings = z.infer<typeof UpdateUserSettingsSchema>;

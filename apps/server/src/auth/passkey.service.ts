@@ -6,6 +6,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/server';
+import { withCode } from '../common/with-code.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 interface StoredChallenge {
@@ -226,7 +227,7 @@ export class PasskeyService {
 
   async deletePasskey(userId: string, passkeyId: string) {
     const passkey = await this.prisma.passkey.findUnique({ where: { id: passkeyId } });
-    if (!passkey) throw new NotFoundException('Passkey not found');
+    if (!passkey) throw withCode(new NotFoundException('Passkey not found'), 'PASSKEY_NOT_FOUND');
     if (passkey.userId !== userId) throw new ForbiddenException('Not your passkey');
     await this.prisma.passkey.delete({ where: { id: passkeyId } });
   }
