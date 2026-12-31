@@ -89,7 +89,7 @@ const error = ref('');
 
 // Operator-chosen permission seed for the bunker:// flow. Since the operator generates the URI, they
 // are authoritative: these become the connection's GRANTED permissions on connect (default-deny). The
-// signer gates these methods; connect/ping/get_public_key/switch_relays are always available.
+// signer gates these methods; connect/ping/get_public_key/switch_relays/logout are always available.
 type PickPerm = { method: string; kind?: number };
 const GATED_METHODS = [
   'sign_event',
@@ -379,8 +379,8 @@ function statusVariant(status: string) {
           <label class="text-sm font-medium mb-1.5 block">Permissions</label>
           <p class="text-xs text-muted-foreground mb-2">
             Granted to this connection on connect. Anything the client later needs beyond these is
-            denied and shows up as a request you can approve. connect, ping, get_public_key and
-            switch_relays are always available.
+            denied and shows up as a request you can approve. connect, ping, get_public_key,
+            switch_relays and logout are always available.
           </p>
 
           <div v-if="seedPerms.length" class="flex flex-wrap gap-2 mb-3">

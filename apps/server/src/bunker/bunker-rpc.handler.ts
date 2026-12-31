@@ -19,6 +19,14 @@ type PendingSecretResult = {
   permissions?: PermissionDescriptor[];
 };
 
+/** The response to send, plus work that must wait until it has been sent (never serialized). */
+export type Nip46HandlerResult = Nip46Response & { afterReply?: () => Promise<void> };
+
+/** Method names are client-supplied free text: make them safe for log lines and the activity log. */
+export function sanitizeMethodName(method: string): string {
+  return method.slice(0, 64).replace(/[^\w.:-]/g, '?');
+}
+
 @Injectable()
 export class BunkerRpcHandler {
   private readonly logger = new Logger(BunkerRpcHandler.name);
@@ -59,8 +67,9 @@ export class BunkerRpcHandler {
       nsecHex: string,
     ) => Promise<string>,
     getPublicKeyFromNsec: (nsecHex: string) => string,
-  ): Promise<Nip46Response> {
+  ): Promise<Nip46HandlerResult> {
     const start = Date.now();
+    const methodName = sanitizeMethodName(request.method);
     let connection = await this.connections.findByClientAndSigner(clientPubkey, signerPubkey);
 
     if (!connection && request.method === 'connect') {
@@ -69,7 +78,7 @@ export class BunkerRpcHandler {
 
     if (!connection) {
       this.logger.warn(
-        `Rejected ${request.method} from unknown client ${clientPubkey.slice(0, 12)}...`,
+        `Rejected ${methodName} from unknown client ${clientPubkey.slice(0, 12)}...`,
       );
       return { id: request.id, error: 'Unknown client' };
     }
@@ -96,6 +105,7 @@ export class BunkerRpcHandler {
     // A gated method denied for want of permission is captured here and, after the request is
     // handled, recorded as a PENDING permission request the operator can approve in the dashboard.
     let deniedPermission: PermissionDescriptor | undefined;
+    let afterReply: (() => Promise<void>) | undefined;
 
     try {
       switch (request.method) {
@@ -240,12 +250,26 @@ export class BunkerRpcHandler {
           break;
         }
 
+        case 'logout': {
+          // NIP-46: reply "ack" first, then remove the session. The row is deleted rather than set to
+          // REVOKED, because (clientPubkey, nsecKeyId) is unique and a leftover row would block the
+          // client from pairing again. Signing logs outlive the connection.
+          const { id, userId } = connection;
+          result = 'ack';
+          afterReply = async () => {
+            await this.connections.deleteConnection(id, userId);
+            this.logger.log(`Connection ${id} removed: ${clientPubkey.slice(0, 12)}... logged out`);
+            await this.eventsService.publishUserActivity(userId);
+          };
+          break;
+        }
+
         default:
-          error = `Unknown method: ${request.method}`;
+          error = `Unknown method: ${methodName}`;
       }
     } catch (err) {
       error = err instanceof Error ? err.message : 'Internal error';
-      this.logger.error(`RPC error for ${request.method}: ${error}`);
+      this.logger.error(`RPC error for ${methodName}: ${error}`);
     }
 
     const durationMs = Date.now() - start;
@@ -268,7 +292,7 @@ export class BunkerRpcHandler {
       userId: connection.userId,
       connectionName: connection.name,
       clientPubkey: connection.clientPubkey,
-      method: request.method,
+      method: methodName,
       eventKind,
       result: error ? 'ERROR' : 'APPROVED',
       durationMs,
@@ -276,7 +300,7 @@ export class BunkerRpcHandler {
     });
     await this.eventsService.publishUserActivity(connection.userId);
 
-    return { id: request.id, result, error };
+    return { id: request.id, result, error, afterReply };
   }
 
   private async handleNewConnect(

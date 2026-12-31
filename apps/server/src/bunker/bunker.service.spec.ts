@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { bytesToHex } from '@noble/hashes/utils.js';
+import * as nip44 from 'nostr-tools/nip44';
+import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
 import { NOSTR_CONSTANTS } from '@bunker46/config';
 import { BunkerService } from './bunker.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
@@ -136,6 +139,81 @@ describe('BunkerService', () => {
       const [relays] = (poolInstance?.subscribe as ReturnType<typeof vi.fn>)?.mock.calls[0] ?? [];
       expect(Array.isArray(relays)).toBe(true);
       expect(relays.length).toBeGreaterThan(0);
+    });
+  });
+
+  describe('incoming requests', () => {
+    const signerKey = generateSecretKey();
+    const clientKey = generateSecretKey();
+    const signer = getPublicKey(signerKey);
+    const client = getPublicKey(clientKey);
+    const conversationKey = nip44.v2.utils.getConversationKey(clientKey, signer);
+
+    /** Deliver an encrypted message through the real wire path; returns the decrypted replies. */
+    async function deliver(message: unknown, publish = vi.fn(() => [Promise.resolve('ok')])) {
+      vi.spyOn(service.getPool(signer), 'publish').mockImplementation(publish);
+      const content = nip44.v2.encrypt(JSON.stringify(message), conversationKey);
+      await (
+        service as unknown as {
+          handleIncomingEvent(e: object, nsec: string, pk: string, relays: string[]): Promise<void>;
+        }
+      ).handleIncomingEvent({ pubkey: client, content }, bytesToHex(signerKey), signer, [
+        'wss://relay.example.com',
+      ]);
+      const calls = publish.mock.calls as unknown as [string[], { content: string }][];
+      return calls.map(([, e]) => JSON.parse(nip44.v2.decrypt(e.content, conversationKey)));
+    }
+
+    it('passes unknown methods to the handler and sends its error', async () => {
+      rpcHandler.handleRequest = vi.fn().mockResolvedValue({ id: '1', error: 'Unknown method: x' });
+      expect(await deliver({ id: '1', method: 'x', params: [] })).toEqual([
+        { id: '1', error: 'Unknown method: x' },
+      ]);
+    });
+
+    it('replies with an error when params are not all strings', async () => {
+      rpcHandler.handleRequest = vi.fn();
+      expect(await deliver({ id: '1', method: 'sign_event', params: [{ kind: 1 }] })).toEqual([
+        { id: '1', error: 'Invalid request: params must be an array of strings' },
+      ]);
+      expect(rpcHandler.handleRequest).not.toHaveBeenCalled();
+    });
+
+    it('never replies to messages without a method, such as stray responses', async () => {
+      expect(await deliver({ id: '1', result: 'ack' })).toEqual([]);
+      expect(await deliver({ id: '1', error: 'Unknown client' })).toEqual([]);
+      expect(await deliver(null)).toEqual([]);
+    });
+
+    it('runs afterReply once the reply is out, without leaking it to the client', async () => {
+      const order: string[] = [];
+      rpcHandler.handleRequest = vi.fn().mockResolvedValue({
+        id: '1',
+        result: 'ack',
+        afterReply: async () => void order.push('removed'),
+      });
+      const publish = vi.fn(() => [
+        new Promise<string>((resolve) =>
+          setTimeout(() => {
+            order.push('published');
+            resolve('ok');
+          }, 5),
+        ),
+      ]);
+      expect(await deliver({ id: '1', method: 'logout', params: [] }, publish)).toEqual([
+        { id: '1', result: 'ack' },
+      ]);
+      expect(order).toEqual(['published', 'removed']);
+    });
+
+    it('still runs afterReply when no relay accepts the reply', async () => {
+      const afterReply = vi.fn().mockResolvedValue(undefined);
+      rpcHandler.handleRequest = vi.fn().mockResolvedValue({ id: '1', result: 'ack', afterReply });
+      await deliver(
+        { id: '1', method: 'logout', params: [] },
+        vi.fn(() => [Promise.reject(new Error('relay down'))]),
+      );
+      expect(afterReply).toHaveBeenCalledOnce();
     });
   });
 
