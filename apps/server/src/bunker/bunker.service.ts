@@ -6,7 +6,12 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { SimplePool } from 'nostr-tools/pool';
-import { finalizeEvent, getPublicKey } from 'nostr-tools/pure';
+import {
+  finalizeEvent,
+  getPublicKey,
+  type EventTemplate,
+  type VerifiedEvent,
+} from 'nostr-tools/pure';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import * as nip44 from 'nostr-tools/nip44';
 import * as nip04 from 'nostr-tools/nip04';
@@ -44,7 +49,12 @@ export interface PendingSecretInfo {
 @Injectable()
 export class BunkerService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(BunkerService.name);
-  private pool: SimplePool;
+  /**
+   * One pool, and so one connection per relay, for each signer key. NIP-42 logs in a connection as a
+   * single pubkey (nostr-tools keeps one AUTH per connection), so on a shared connection a second
+   * key would ride on the first one's login and be refused by relays that check the identity.
+   */
+  private readonly pools = new Map<string, SimplePool>();
   private activeListeners = new Map<string, ActiveListener>();
   private pendingSecrets = new Map<string, PendingSecretInfo>();
   private watchdogHandle?: ReturnType<typeof setInterval>;
@@ -55,9 +65,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     private readonly encryption: EncryptionService,
     @Inject(NOSTR_DEFAULT_RELAYS_INJECTION_TOKEN)
     private readonly defaultRelays: string[],
-  ) {
-    this.pool = new SimplePool({ enablePing: true, enableReconnect: true });
-  }
+  ) {}
 
   async onModuleInit() {
     this.logger.log('Bunker service initializing – resuming relay listeners...');
@@ -80,7 +88,8 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       this.logger.debug(`Stopped listener for ${pubkey.slice(0, 12)}...`);
     }
     this.activeListeners.clear();
-    this.pool.close([...this.defaultRelays]);
+    for (const pool of this.pools.values()) pool.destroy();
+    this.pools.clear();
   }
 
   /**
@@ -105,15 +114,12 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
 
   private checkConnections() {
     if (this.activeListeners.size === 0) return;
-    // Defensive: skip if the pool implementation lacks status introspection.
-    if (typeof this.pool.listConnectionStatus !== 'function') return;
-
-    const status = this.pool.listConnectionStatus();
     // Collect first, then restart: restartListener() mutates activeListeners
     // (delete + re-add), which would otherwise re-enter this iteration and loop
     // forever while a relay stays down.
     const toRestart: string[] = [];
     for (const [pubkey, listener] of this.activeListeners) {
+      const status = this.getPool(pubkey).listConnectionStatus();
       const dead = listener.relays.filter((url) => status.get(normalizeURL(url)) !== true);
       if (dead.length === 0) continue;
 
@@ -230,11 +236,16 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       return this.startListeningForKey(signerPubkeyHex, signerNsecHex, mergedRelays);
     }
 
-    const sub = this.pool.subscribe(
+    // After a NIP-42 login the pool re-subscribes internally, and closing `sub` does not close that
+    // second subscription. The flag keeps a replaced or stopped listener from handling requests.
+    let active = true;
+    const sub = this.getPool(signerPubkeyHex).subscribe(
       effectiveRelays,
       { kinds: [NOSTR_CONSTANTS.NIP46_KIND], '#p': [signerPubkeyHex] },
       {
+        onauth: (template) => this.signRelayAuth(template, hexToBytes(signerNsecHex)),
         onevent: async (event) => {
+          if (!active) return;
           try {
             await this.handleIncomingEvent(event, signerNsecHex, signerPubkeyHex, effectiveRelays);
           } catch (err) {
@@ -247,7 +258,10 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     this.activeListeners.set(signerPubkeyHex, {
       relays: effectiveRelays,
       nsecHex: signerNsecHex,
-      close: () => sub.close(),
+      close: () => {
+        active = false;
+        sub.close();
+      },
     });
 
     this.logger.log(
@@ -279,6 +293,8 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     if (listener) {
       listener.close();
       this.activeListeners.delete(signerPubkeyHex);
+      this.pools.get(signerPubkeyHex)?.destroy();
+      this.pools.delete(signerPubkeyHex);
       this.logger.log(`Stopped listener for ${signerPubkeyHex.slice(0, 12)}...`);
     }
   }
@@ -391,7 +407,11 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     );
 
     try {
-      await Promise.any(this.pool.publish(relays, responseEvent));
+      await Promise.any(
+        this.getPool(responseEvent.pubkey).publish(relays, responseEvent, {
+          onauth: (template) => this.signRelayAuth(template, signerSecretKey),
+        }),
+      );
       this.logger.log(`NIP-46 response sent for ${methodName} to ${clientPubkey.slice(0, 12)}...`);
     } catch (err) {
       this.logger.error(`Failed to publish NIP-46 response: ${err}`);
@@ -438,7 +458,11 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     );
 
     try {
-      await Promise.any(this.pool.publish(effectiveRelays, responseEvent));
+      await Promise.any(
+        this.getPool(key.publicKey).publish(effectiveRelays, responseEvent, {
+          onauth: (template) => this.signRelayAuth(template, signerSecretKey),
+        }),
+      );
       this.logger.log(
         `Sent nostrconnect response to ${clientPubkey.slice(0, 12)}... on ${effectiveRelays.join(', ')}`,
       );
@@ -447,7 +471,27 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  getPool(): SimplePool {
-    return this.pool;
+  /** The relay pool of one signer key, created on first use. */
+  getPool(signerPubkeyHex: string): SimplePool {
+    let pool = this.pools.get(signerPubkeyHex);
+    if (!pool) {
+      pool = new SimplePool({ enablePing: true, enableReconnect: true });
+      this.pools.set(signerPubkeyHex, pool);
+    }
+    return pool;
+  }
+
+  /**
+   * Signs a NIP-42 AUTH event as the signer key. Used as `onauth`, so it only runs once a relay has
+   * refused a request with `auth-required`: relays that merely offer AUTH get no proof of identity.
+   */
+  private async signRelayAuth(
+    template: EventTemplate,
+    signerSecretKey: Uint8Array,
+  ): Promise<VerifiedEvent> {
+    const event = finalizeEvent(template, signerSecretKey);
+    const relay = template.tags.find(([name]) => name === 'relay')?.[1];
+    this.logger.log(`Authenticating to ${relay} as ${event.pubkey.slice(0, 12)}... (NIP-42)`);
+    return event;
   }
 }

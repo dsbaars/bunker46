@@ -187,6 +187,7 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 - **NIP-44 Encryption**: All communication encrypted using NIP-44
 - **Auth Challenges**: Support for out-of-band authentication
 - **Relay Management**: Configurable relays per connection with automatic reconnection
+- **Relay Authentication**: Logs in with the signer key on relays that require [NIP-42](https://nips.nostr.com/42) AUTH
 
 ## Security
 
