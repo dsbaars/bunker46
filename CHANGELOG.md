@@ -7,7 +7,22 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- Dashboard: choose your own period with a from and to date, or the last 30 days. The chart shows
+  points per hour, day, week or month, depending on the length of the period.
+- API: `GET /api/dashboard/stats` and `GET /api/dashboard/activity` accept `range=custom` with `from`
+  and `to`.
+
+### Changed
+
+- The period on the dashboard also applies to Recent Activity, which used to show everything.
+- "Last 7 days" on the dashboard means today and the 6 days before it, in your own time zone. The
+  chart used UTC days, and the totals counted from the current time 7 days ago.
+
 ### Fixed
+
+- Dashboard: new activity no longer replaces the whole page with a loading message.
 
 - The form for a `nostrconnect://` URI keeps the permissions you chose when the URI changes. A
   permission you removed came back.

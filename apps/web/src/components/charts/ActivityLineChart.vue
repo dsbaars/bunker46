@@ -32,7 +32,8 @@ const chartData = computed(() => {
         backgroundColor: withAlpha(theme.primary, 0.15),
         fill: true,
         tension: 0.4,
-        pointRadius: 4,
+        // Dots of a long period would run into each other.
+        pointRadius: props.data.length > 31 ? 0 : 4,
         pointHoverRadius: 6,
         pointBackgroundColor: theme.primary,
         pointBorderColor: theme.card,
@@ -71,7 +72,7 @@ const chartOptions = computed((): ChartOptions<'line'> => {
     scales: {
       x: {
         grid: { color: withAlpha(theme.border, 0.5), drawTicks: false },
-        ticks: { color: theme.mutedFg, font: { size: 12 }, padding: 8 },
+        ticks: { color: theme.mutedFg, font: { size: 12 }, padding: 8, autoSkipPadding: 12 },
         border: { display: false },
       },
       y: {

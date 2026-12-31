@@ -96,7 +96,7 @@ describe.skipIf(!RUN)('audit-log retention (DB integration)', () => {
     const { user, conn } = await seedConnectionWithLog();
     await prisma.bunkerConnection.delete({ where: { id: conn.id } });
 
-    const s = await stats.getDashboardStats(user.id, '7d');
+    const s = await stats.getDashboardStats(user.id, { range: '7d' });
 
     // The orphaned log (connectionId=null) is still aggregated into counts/charts via userId...
     expect(s.signingActions7d).toBe(1);

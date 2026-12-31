@@ -26,11 +26,11 @@ describe('StatsService', () => {
           .mockResolvedValueOnce([{ connectionName: 'App' }, { connectionName: 'Deleted App' }])
           .mockResolvedValueOnce([{ method: 'sign_event' }, { method: 'ping' }]),
         findMany: vi.fn(),
+        findFirst: vi.fn().mockResolvedValue({ createdAt: new Date('2026-02-17T10:00:00Z') }),
       },
       $queryRaw: vi.fn().mockResolvedValue([
-        { ts: new Date('2026-02-17'), count: BigInt(5) },
-        { ts: new Date('2026-02-18'), count: BigInt(12) },
-        { ts: new Date('2026-02-19'), count: BigInt(25) },
+        { position: 5, count: BigInt(5) },
+        { position: 7, count: BigInt(25) },
       ]),
     };
     service = new StatsService(prisma as PrismaService);
@@ -47,18 +47,39 @@ describe('StatsService', () => {
         signingActions7d: 42,
         signingByMethod: { sign_event: 8, ping: 2 },
         signingByKind: { '1': 5 },
+        bucketUnit: 'day',
         chartRange: '7d',
+        oldestActionAt: '2026-02-17T10:00:00.000Z',
         // Union of live connection names (App, Other) + names preserved on logs (App, Deleted App),
         // so a deleted connection stays filterable.
         connectionNames: ['App', 'Deleted App', 'Other'],
         methods: ['ping', 'sign_event'],
       });
-      expect(result.activityBuckets).toHaveLength(7);
-      expect(
-        result.activityBuckets?.every(
-          (b) => typeof b.label === 'string' && typeof b.count === 'number',
-        ),
-      ).toBe(true);
+      // Points without a row are 0.
+      expect(result.activityBuckets.map((b) => b.count)).toEqual([0, 0, 0, 0, 5, 0, 25]);
+    });
+
+    it('limits the charts to a custom period', async () => {
+      const result = await service.getDashboardStats(
+        'user-1',
+        { range: 'custom', from: '2026-02-01', to: '2026-02-10' },
+        'UTC',
+      );
+      expect(result.chartRange).toBe('custom');
+      expect(result.activityBuckets).toHaveLength(10);
+      for (const [args] of vi.mocked(prisma.signingLog!.groupBy!).mock.calls.slice(0, 2)) {
+        expect(args.where).toMatchObject({
+          createdAt: {
+            gte: new Date('2026-02-01T00:00:00Z'),
+            lt: new Date('2026-02-11T00:00:00Z'),
+          },
+        });
+      }
+    });
+
+    it('has no oldest action without logs', async () => {
+      vi.mocked(prisma.signingLog!.findFirst!).mockResolvedValue(null);
+      expect((await service.getDashboardStats('user-1')).oldestActionAt).toBeNull();
     });
 
     it('should call prisma with userId and time bounds', async () => {

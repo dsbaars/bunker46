@@ -25,7 +25,7 @@ const chartData = computed(() => {
     labels: entries.map(([method]) => method),
     datasets: [
       {
-        label: 'Calls (7d)',
+        label: 'Calls',
         data: entries.map(([, count]) => count),
         backgroundColor: entries.map((_, i) =>
           withAlpha(theme.palette[i % theme.palette.length] ?? theme.primary, 0.8),
