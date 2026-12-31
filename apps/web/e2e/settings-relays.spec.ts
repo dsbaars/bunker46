@@ -46,4 +46,18 @@ testWithAuth.describe('Settings Relays', () => {
       await expect(page.getByText(/must start with wss:\/\/ or ws:\/\//)).toBeVisible();
     },
   );
+
+  testWithAuth('should remember the shared connections setting', async ({ loggedInPage: page }) => {
+    const sharing = page.getByRole('checkbox', { name: /Share relay connections between keys/ });
+    await page.goto('/settings/relays');
+    await expect(sharing).toBeChecked({ timeout: 10000 });
+
+    await sharing.uncheck();
+    await expect(page.getByText('Saved!')).toBeVisible();
+    await page.reload();
+    await expect(sharing).not.toBeChecked({ timeout: 10000 });
+
+    await sharing.check();
+    await expect(page.getByText('Saved!')).toBeVisible();
+  });
 });

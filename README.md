@@ -188,6 +188,7 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 - **Auth Challenges**: Support for out-of-band authentication
 - **Relay Management**: Configurable relays per connection with automatic reconnection
 - **Relay Authentication**: Logs in with the signer key on relays that require [NIP-42](https://nips.nostr.com/42) AUTH
+- **Shared Relay Connections**: Your keys share one connection per relay by default; turn this off under Settings → Relays. Relays that require a login always get a connection per key
 
 ## Security
 

@@ -3,6 +3,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   UseGuards,
   Req,
@@ -84,7 +85,24 @@ export class BunkerController {
       where: { userId: req.user.sub },
       orderBy: { createdAt: 'asc' },
     });
-    return { relays, defaults: [...this.defaultRelays] };
+    const { shareRelayConnections } = await this.prisma.user.findUniqueOrThrow({
+      where: { id: req.user.sub },
+      select: { shareRelayConnections: true },
+    });
+    return { relays, defaults: [...this.defaultRelays], shareRelayConnections };
+  }
+
+  @Patch('relays/sharing')
+  async setRelaySharing(@Req() req: AuthReq, @Body() body: { enabled: boolean }) {
+    if (typeof body?.enabled !== 'boolean') {
+      throw new BadRequestException('enabled must be a boolean');
+    }
+    await this.prisma.user.update({
+      where: { id: req.user.sub },
+      data: { shareRelayConnections: body.enabled },
+    });
+    await this.bunkerService.setConnectionSharing(req.user.sub, body.enabled);
+    return { shareRelayConnections: body.enabled };
   }
 
   @Post('relays')

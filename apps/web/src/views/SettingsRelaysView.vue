@@ -19,12 +19,21 @@ const loading = ref(true);
 const saving = ref(false);
 const saved = ref(false);
 const error = ref('');
+const shareConnections = ref(true);
+const sharingSaving = ref(false);
+const sharingSaved = ref(false);
+const sharingError = ref('');
 
 onMounted(async () => {
   try {
-    const res = await api.get<{ relays: RelayInfo[]; defaults: string[] }>('/bunker/relays');
+    const res = await api.get<{
+      relays: RelayInfo[];
+      defaults: string[];
+      shareRelayConnections: boolean;
+    }>('/bunker/relays');
     relays.value = res.relays.map((r) => r.url);
     defaults.value = res.defaults;
+    shareConnections.value = res.shareRelayConnections;
     if (relays.value.length === 0) {
       relays.value = [...res.defaults];
     }
@@ -57,6 +66,22 @@ function removeRelay(url: string) {
 
 function resetToDefaults() {
   relays.value = [...defaults.value];
+}
+
+async function saveSharing() {
+  sharingSaving.value = true;
+  sharingSaved.value = false;
+  sharingError.value = '';
+  try {
+    await api.patch('/bunker/relays/sharing', { enabled: shareConnections.value });
+    sharingSaved.value = true;
+    setTimeout(() => (sharingSaved.value = false), 2000);
+  } catch (err) {
+    shareConnections.value = !shareConnections.value;
+    sharingError.value = err instanceof Error ? err.message : 'Failed to save';
+  } finally {
+    sharingSaving.value = false;
+  }
 }
 
 async function saveRelays() {
@@ -137,6 +162,31 @@ async function saveRelays() {
           </Button>
           <Button variant="ghost" @click="resetToDefaults"> Reset to Defaults </Button>
         </div>
+      </Card>
+
+      <Card>
+        <h2 class="text-lg font-semibold mb-2">Relay Connections</h2>
+        <label class="flex items-start gap-3 cursor-pointer">
+          <input
+            v-model="shareConnections"
+            type="checkbox"
+            class="accent-primary mt-1"
+            :disabled="sharingSaving"
+            @change="saveSharing"
+          />
+          <span>
+            <span class="text-sm font-medium">Share relay connections between keys</span>
+            <span class="block text-sm text-muted-foreground mt-1">
+              Uses one connection per relay for all your keys. Turn this off to give every key its
+              own connection. Apps connected to the same key always share, and relays that require a
+              login (NIP-42) always get a connection per key.
+            </span>
+          </span>
+        </label>
+        <p v-if="sharingSaved" class="text-sm text-green-600 dark:text-green-400 mt-3">Saved!</p>
+        <p v-if="sharingError" class="text-sm text-destructive mt-3">
+          {{ sharingError }}
+        </p>
       </Card>
 
       <Card>

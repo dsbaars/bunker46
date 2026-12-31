@@ -15,6 +15,8 @@ model User {
   totpEnabled  Boolean  @default(false) @map("totp_enabled")
   dateFormat   String   @default("MM/DD/YYYY") @map("date_format")
   timeFormat   String   @default("12h") @map("time_format")
+  /// Let this user's signer keys share relay connections (relays that require a login excepted).
+  shareRelayConnections Boolean @default(true) @map("share_relay_connections")
   role         Role     @default(USER)
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
