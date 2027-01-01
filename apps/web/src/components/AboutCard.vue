@@ -7,7 +7,7 @@ import Card from '@/components/ui/Card.vue';
 import { api } from '@/lib/api';
 import { webBuildInfo } from '@/lib/build-info';
 
-const COMMIT_URL = 'https://github.com/dsbaars/bunker46/commit/';
+const COMMIT_URL = 'https://github.com/bunker46/bunker46/commit/';
 
 const { t } = useI18n();
 

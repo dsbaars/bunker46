@@ -35,7 +35,7 @@ describe('AboutCard', () => {
     expect(wrapper.text()).toContain('1.2.3');
     expect(wrapper.get('a').text()).toBe('aaaaaaa');
     expect(wrapper.get('a').attributes('href')).toBe(
-      `https://github.com/dsbaars/bunker46/commit/${A}`,
+      `https://github.com/bunker46/bunker46/commit/${A}`,
     );
     expect(wrapper.find('[role=alert]').exists()).toBe(false);
 

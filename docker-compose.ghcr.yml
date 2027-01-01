@@ -31,7 +31,7 @@ services:
 
   server:
     restart: unless-stopped
-    image: ghcr.io/dsbaars/bunker46-server:${BUNKER46_VERSION:-latest}
+    image: ghcr.io/bunker46/bunker46-server:${BUNKER46_VERSION:-latest}
     # The web (Caddy) service reaches the API over the internal Docker network (server:3000);
     # bind the host port to loopback only so the API is not exposed on the public interface.
     ports:
@@ -74,7 +74,7 @@ services:
 
   web:
     restart: unless-stopped
-    image: ghcr.io/dsbaars/bunker46-web:${BUNKER46_VERSION:-latest}
+    image: ghcr.io/bunker46/bunker46-web:${BUNKER46_VERSION:-latest}
     ports:
       - '8080:8080'
     depends_on:
