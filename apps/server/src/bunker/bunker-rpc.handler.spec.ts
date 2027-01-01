@@ -261,13 +261,19 @@ describe('BunkerRpcHandler', () => {
       expect(res.result).toBe('the-secret');
     });
 
-    it('first bunker:// pairing consumes the pending secret and echoes it', async () => {
+    it.each([
+      ['with no existing connection', null],
+      [
+        'with a revoked connection on another account',
+        { ...makeConnection([], 'REVOKED'), id: 'revoked-conn', userId: 'other-user' },
+      ],
+    ])('pairs using the pending secret %s', async (_case, previous) => {
       const lookup = vi
         .fn()
         .mockReturnValue({ userId: 'user-1', nsecKeyId: 'key-1', name: 'New App' });
       handler.setPendingSecretLookup(lookup);
       vi.mocked(connections.findByClientAndSigner!)
-        .mockResolvedValueOnce(null as never)
+        .mockResolvedValueOnce(previous as never)
         .mockResolvedValueOnce(makeConnection([], 'PENDING', 'pairing-secret') as never);
       const res = await handle(request('connect', [SIGNER, 'pairing-secret']));
       expect(lookup).toHaveBeenCalledWith(SIGNER, 'pairing-secret');
@@ -280,6 +286,15 @@ describe('BunkerRpcHandler', () => {
       );
       expect(connections.updateConnectionStatus).toHaveBeenCalledWith('conn-1', 'ACTIVE');
       expect(res).toEqual({ id: 'req-1', result: 'pairing-secret', error: undefined });
+    });
+
+    it('still rejects a revoked connection when there is no pending pairing', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(
+        makeConnection([], 'REVOKED') as never,
+      );
+      const res = await handle(request('connect', [SIGNER]));
+      expect(res).toEqual({ id: 'req-1', error: 'Connection revoked' });
+      expect(connections.createConnection).not.toHaveBeenCalled();
     });
 
     // A bound client re-connecting without its (single-use, already consumed) secret is what a
