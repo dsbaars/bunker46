@@ -88,13 +88,18 @@ jobs:
         run: pnpm run test
 
   integration:
-    name: Migrations & DB integration tests
+    name: Migrations & DB integration tests (Postgres ${{ matrix.postgres }})
     runs-on: ubuntu-latest
-    # postgres:17-alpine matches production (docker-compose.yml), so the migration chain is
-    # exercised against the same major version it runs on in prod.
+    # 17 matches production (docker-compose.yml), so the migration chain is exercised against the
+    # same major version it runs on in prod. The newer versions show early whether Bunker46 works
+    # on them, for an external database or a later upgrade.
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: [17, 18, 19]
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:${{ matrix.postgres }}-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -149,7 +154,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
