@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The web image has a setting `API_UPSTREAM` with the address of the server, `server:3000` by default.
+  Set it when the containers share a Docker network with other apps, where the name `server` may not be
+  unique.
+
 ### Fixed
 
 - When two accounts have the same key, a revoked connection in one account no longer blocks the
