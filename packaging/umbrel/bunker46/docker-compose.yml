@@ -30,6 +30,9 @@ services:
       # Passkeys are registered against this address
       WEBAUTHN_RP_ID: ${DEVICE_DOMAIN_NAME}
       WEBAUTHN_ORIGIN: https://${DEVICE_DOMAIN_NAME}:${APP_PROXY_PORT}
+      # Keep this off. Umbrel's gateway always reports 127.0.0.1 as the client, and other apps
+      # on the shared network could use the header to get around the limit on login attempts
+      TRUST_PROXY: "false"
       # The first account can still be created
       ALLOW_REGISTRATION: "false"
     healthcheck:
