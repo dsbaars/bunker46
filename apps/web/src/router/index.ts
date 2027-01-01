@@ -82,9 +82,23 @@ const router = createRouter({
   ],
 });
 
+/**
+ * The page that was asked for before the login. Kept in memory instead of in the login URL: a
+ * `/connections?import=` link holds a one-time secret, which must not end up in the browser history.
+ */
+let pageAfterLogin: string | null = null;
+
+/** Open the page that the login interrupted, or else the dashboard. */
+export function continueAfterLogin() {
+  const page = pageAfterLogin ?? '/dashboard';
+  pageAfterLogin = null;
+  return router.push(page);
+}
+
 router.beforeEach((to) => {
   const auth = useAuthStore();
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
+    pageAfterLogin = to.fullPath;
     return { name: 'login' };
   }
   if (to.meta.guest && auth.isAuthenticated) {

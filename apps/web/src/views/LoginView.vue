@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { continueAfterLogin } from '@/router';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthConfig } from '@/composables/useAuthConfig';
@@ -79,7 +80,7 @@ async function handleLogin() {
       const profile = await api.get<UserProfileDto>('/users/me');
       auth.setUser(profile);
       await settings.load(accessToken);
-      router.push('/dashboard');
+      continueAfterLogin();
     } catch {
       await auth.logout();
       error.value = t('errors.sessionNotVerified');
@@ -127,7 +128,7 @@ async function handlePasskeyLogin() {
         const profile = await api.get<UserProfileDto>('/users/me');
         auth.setUser(profile);
         await settings.load(accessToken);
-        router.push('/dashboard');
+        continueAfterLogin();
       } catch {
         await auth.logout();
         passkeyError.value = t('errors.sessionNotVerified');

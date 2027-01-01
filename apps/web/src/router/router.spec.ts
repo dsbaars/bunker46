@@ -53,3 +53,23 @@ describe('Router guards', () => {
     expect(router.currentRoute.value.name).toBe('dashboard');
   });
 });
+
+describe('continueAfterLogin', () => {
+  it('should open the page that the login interrupted, once', async () => {
+    const { router, continueAfterLogin } = await import('./index.js');
+    const link = `/connections?import=${encodeURIComponent('nostrconnect://ab?relay=wss://r&secret=s')}`;
+
+    mockUseAuthStore.mockReturnValue({ isAuthenticated: false });
+    await router.push(link);
+    // The link holds a secret, so it must not be in the URL of the login page.
+    expect(router.currentRoute.value.fullPath).toBe('/login');
+    await router.push('/register');
+
+    mockUseAuthStore.mockReturnValue({ isAuthenticated: true });
+    await continueAfterLogin();
+    expect(router.currentRoute.value.fullPath).toBe(link);
+
+    await continueAfterLogin();
+    expect(router.currentRoute.value.fullPath).toBe('/dashboard');
+  });
+});

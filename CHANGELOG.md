@@ -40,6 +40,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - The form for a `nostrconnect://` URI keeps the permissions you chose when the URI changes. A
   permission you removed came back.
+- Signing in opens the page you asked for, instead of always the dashboard. A `nostrconnect://` link
+  opened from the browser extension was lost when you still had to sign in.
 
 ## [0.1.1] - 2026-12-31
 

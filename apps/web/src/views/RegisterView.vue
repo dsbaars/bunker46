@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { continueAfterLogin } from '@/router';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { useAuthConfig } from '@/composables/useAuthConfig';
@@ -55,7 +56,7 @@ async function handleRegister() {
     if (accessToken) {
       auth.setTokens(accessToken);
       await settings.load(accessToken);
-      router.push('/dashboard');
+      continueAfterLogin();
       return;
     }
     error.value = t('errors.invalidResponse');
