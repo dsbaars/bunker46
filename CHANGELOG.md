@@ -7,6 +7,13 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- The limit of 10 requests per minute for logging in applied to almost every other route as well. With
+  several tabs or devices behind one IP address, the web interface could get "too many requests"
+  errors. It now only applies to registering, logging in and changing the password. Other routes allow
+  100 requests per minute, and testing a relay still allows 30.
+
 ## [0.2.1] - 2027-01-01
 
 Bunker46 moved to its own organization on GitHub, <https://github.com/bunker46>. If you use the
