@@ -33,15 +33,17 @@ Umbrel makes the icon and the gallery. Each new version needs a new pull request
 
 ## Known limits
 
-Decide about the first two before submitting.
+Decide about the first one before submitting.
 
-- **Everyone shares one rate limit.** Umbrel's gateway reports `127.0.0.1` as the address of every
-  client, so Bunker46 cannot tell browsers apart. Each route allows 10 requests per minute unless it
-  sets its own limit, for all tabs and devices together. `TRUST_PROXY` does not help, because the
-  address of the browser never reaches the app. The sessions in Settings do not show it either.
 - **Another app can create the first account.** Umbrel's login protects the address in the browser, but
   other apps on the Umbrel can reach the containers directly. Until the first account exists, such an
   app could register it. The owner would notice, because Register is then gone, and there are no keys in
   Bunker46 yet at that point. They would have to reinstall the app.
+- **Everyone shares one rate limit.** Umbrel's gateway reports `127.0.0.1` as the address of every
+  client, so Bunker46 cannot tell browsers apart. All tabs and devices together get 10 requests per
+  minute on each route for registering, logging in and changing the password, and 100 on most other
+  routes. Someone who keeps guessing a password can so block logging in for everyone. `TRUST_PROXY`
+  does not help, because the address of the browser never reaches the app. The sessions in Settings do
+  not show it either.
 - **Passkeys need the `.local` address over HTTPS.** With an IP address or over Tor, only the password
   and the authenticator app work.
