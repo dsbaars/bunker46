@@ -351,6 +351,21 @@ describe('ConnectionsService', () => {
         ],
       });
     });
+
+    it('stores a repeated method/kind once', async () => {
+      await service.setPermissions('conn-1', [
+        { method: 'nip44_encrypt' },
+        { method: 'nip44_encrypt' },
+        { method: 'sign_event', kind: 1 },
+        { method: 'sign_event', kind: 1 },
+      ]);
+      expect(prisma.connectionPermission?.createMany).toHaveBeenCalledWith({
+        data: [
+          { connectionId: 'conn-1', method: 'nip44_encrypt', kind: null, allowed: true },
+          { connectionId: 'conn-1', method: 'sign_event', kind: 1, allowed: true },
+        ],
+      });
+    });
   });
 
   describe('requestPermissions', () => {
@@ -370,6 +385,36 @@ describe('ConnectionsService', () => {
 
     it('is a no-op for an empty request', async () => {
       await service.requestPermissions('conn-1', []);
+      expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
+    });
+
+    it('skips what the connection already has, also without a kind', async () => {
+      // The unique index treats two NULL kinds as different, so skipDuplicates cannot catch these.
+      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
+        { method: 'nip44_encrypt', kind: null },
+        { method: 'sign_event', kind: 1 },
+      ] as never);
+      await service.requestPermissions('conn-1', [
+        { method: 'nip44_encrypt' },
+        { method: 'sign_event', kind: 1 },
+        { method: 'sign_event', kind: 7 },
+        { method: 'nip44_decrypt' },
+        { method: 'nip44_decrypt' },
+      ]);
+      expect(prisma.connectionPermission?.createMany).toHaveBeenCalledWith({
+        data: [
+          { connectionId: 'conn-1', method: 'sign_event', kind: 7, allowed: false },
+          { connectionId: 'conn-1', method: 'nip44_decrypt', kind: null, allowed: false },
+        ],
+        skipDuplicates: true,
+      });
+    });
+
+    it('records nothing when everything requested is already there', async () => {
+      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
+        { method: 'nip44_encrypt', kind: null },
+      ] as never);
+      await service.requestPermissions('conn-1', [{ method: 'nip44_encrypt' }]);
       expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
     });
   });
@@ -397,6 +442,52 @@ describe('ConnectionsService', () => {
           connectionId: 'conn-1',
           allowed: false,
           OR: [{ method: 'nip44_decrypt', kind: null }],
+        },
+        data: { allowed: true },
+      });
+      expect(prisma.connectionPermission?.deleteMany).not.toHaveBeenCalled();
+    });
+
+    it('only removes a request for something that is already granted', async () => {
+      vi.mocked(prisma.bunkerConnection!.findUnique!).mockResolvedValue({
+        id: 'conn-1',
+        userId: 'user-1',
+      } as never);
+      vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
+        { method: 'nip44_encrypt', kind: null },
+      ] as never);
+      await service.approveRequests('conn-1', 'user-1', [
+        { method: 'nip44_encrypt' },
+        { method: 'nip44_decrypt' },
+      ]);
+      expect(prisma.connectionPermission?.findMany).toHaveBeenCalledWith({
+        where: {
+          connectionId: 'conn-1',
+          allowed: true,
+          OR: [
+            { method: 'nip44_encrypt', kind: null },
+            { method: 'nip44_decrypt', kind: null },
+          ],
+        },
+        select: { method: true, kind: true },
+      });
+      expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledWith({
+        where: {
+          connectionId: 'conn-1',
+          allowed: false,
+          OR: [{ method: 'nip44_encrypt', kind: null }],
+        },
+      });
+      // What is left to approve (here nip44_decrypt) still becomes a grant; the already-granted
+      // request is gone by then, so it cannot become a second grant.
+      expect(prisma.connectionPermission?.updateMany).toHaveBeenCalledWith({
+        where: {
+          connectionId: 'conn-1',
+          allowed: false,
+          OR: [
+            { method: 'nip44_encrypt', kind: null },
+            { method: 'nip44_decrypt', kind: null },
+          ],
         },
         data: { allowed: true },
       });
