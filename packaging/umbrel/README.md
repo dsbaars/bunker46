@@ -1,0 +1,32 @@
+# Umbrel package
+
+`bunker46/` is the package for the [Umbrel App Store](https://github.com/getumbrel/umbrel-apps). It is
+not submitted yet. See [issue 28](https://github.com/bunker46/bunker46/issues/28).
+
+## Before submitting
+
+The package needs the first release with `API_UPSTREAM` in the web image. Version 0.2.1 and older
+ignore that setting and could send logins to another app on the Umbrel. Until the placeholders are
+filled in, the package cannot be installed.
+
+1. Publish the release. If it is not 0.2.2, change the version in `umbrel-app.yml` and in both image
+   tags.
+2. Replace `sha256:TODO` in `docker-compose.yml` with the digest of each image:
+
+   ```bash
+   for app in server web; do
+     docker buildx imagetools inspect ghcr.io/bunker46/bunker46-$app:0.2.2 | grep '^Digest'
+   done
+   ```
+
+3. Copy `bunker46/` to a clone of `getumbrel/umbrel-apps` and run
+   `npm run lint:apps -- bunker46 --check-images` there.
+4. Install it on umbrelOS 2.0 or newer with the
+   [testing guide](https://github.com/getumbrel/umbrel-apps/blob/master/.agents/skills/umbrel-test-app/SKILL.md).
+   Import a key, sign something, restart the app and check that everything is still there. Also try a
+   passkey.
+5. Open a pull request with screenshots and the logo, and mention
+   [the existing app request](https://github.com/getumbrel/umbrel-apps/issues/5816). Then fill in the
+   link of the pull request at `submission` in `umbrel-app.yml`.
+
+Umbrel makes the icon and the gallery. Each new version needs a new pull request there.
