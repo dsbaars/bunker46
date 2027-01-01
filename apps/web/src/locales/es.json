@@ -391,6 +391,18 @@
     "preview": "Vista previa",
     "save": "Guardar preferencias",
     "saved": "Preferencias guardadas.",
+    "about": {
+      "title": "Acerca de",
+      "help": "Indica esta versión y este commit cuando informes de un problema.",
+      "version": "Versión",
+      "commit": "Commit",
+      "unknown": "desconocido",
+      "server": "Servidor",
+      "web": "Interfaz web",
+      "mismatch": "El servidor y la interfaz web no tienen la misma versión. Recarga esta página. Si este mensaje no desaparece, actualiza ambos.",
+      "copy": "Copiar",
+      "copied": "¡Copiado!"
+    },
     "errors": {
       "save": "Error al guardar los ajustes"
     }

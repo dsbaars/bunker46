@@ -3,8 +3,9 @@
   "version": "0.1.1",
   "private": true,
   "scripts": {
-    "dev": "nest start --watch",
-    "build": "nest build",
+    "dev": "pnpm run build-info && nest start --watch",
+    "build": "nest build && pnpm run build-info",
+    "build-info": "node ../../scripts/build-info.mjs dist/build-info.json",
     "start": "node dist/main.js",
     "start:prod": "node dist/main.js",
     "lint": "eslint . --fix",

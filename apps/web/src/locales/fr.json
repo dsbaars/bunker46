@@ -391,6 +391,18 @@
     "preview": "Aperçu",
     "save": "Enregistrer les préférences",
     "saved": "Préférences enregistrées.",
+    "about": {
+      "title": "À propos",
+      "help": "Indiquez cette version et ce commit lorsque vous signalez un problème.",
+      "version": "Version",
+      "commit": "Commit",
+      "unknown": "inconnu",
+      "server": "Serveur",
+      "web": "Interface web",
+      "mismatch": "Le serveur et l'interface web n'ont pas la même version. Rechargez cette page. Si ce message persiste, mettez les deux à jour.",
+      "copy": "Copier",
+      "copied": "Copié !"
+    },
     "errors": {
       "save": "Échec de l'enregistrement des paramètres"
     }

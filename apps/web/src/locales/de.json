@@ -391,6 +391,18 @@
     "preview": "Vorschau",
     "save": "Einstellungen speichern",
     "saved": "Einstellungen gespeichert.",
+    "about": {
+      "title": "Über",
+      "help": "Geben Sie diese Version und diesen Commit an, wenn Sie ein Problem melden.",
+      "version": "Version",
+      "commit": "Commit",
+      "unknown": "unbekannt",
+      "server": "Server",
+      "web": "Weboberfläche",
+      "mismatch": "Server und Weboberfläche haben nicht dieselbe Version. Laden Sie diese Seite neu. Bleibt diese Meldung bestehen, aktualisieren Sie beide.",
+      "copy": "Kopieren",
+      "copied": "Kopiert!"
+    },
     "errors": {
       "save": "Einstellungen konnten nicht gespeichert werden"
     }

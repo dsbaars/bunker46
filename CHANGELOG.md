@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Settings shows the version and commit that are running, and warns when the server and the web
+  interface differ.
+- API: `GET /api/version` returns the version and commit of the server. It requires a login.
 - The web interface is available in English, Dutch, German, French and Spanish. It starts in the
   language of the browser. Choose another one on the sign-in page or under Settings.
 - Settings: dates can follow your language and region. This is the default for new users. Existing
