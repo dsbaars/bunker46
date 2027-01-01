@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Page } from '@playwright/test';
 import { generateSecretKey, getPublicKey } from 'nostr-tools/pure';
-import { registerAndLogin } from './helpers.js';
+import { clearAuthStorage, DEFAULT_PASSWORD, registerAndLogin } from './helpers.js';
 
 /** Register, add a key, and return a function that posts to the API as that user. */
 async function setUp(page: Page, request: APIRequestContext) {
@@ -116,4 +116,31 @@ test('should approve only the permission requests that are on screen', async ({
   const pending = page.getByText('1 permission request awaiting approval').locator('../..');
   await expect(pending.getByText('nip44_encrypt')).toBeVisible();
   await expect(pending.getByText('nip04_encrypt')).toHaveCount(0);
+});
+
+test('should open the form for a nostrconnect:// link after signing in or registering', async ({
+  page,
+}) => {
+  const { username, password } = await registerAndLogin(page);
+  const uri = `nostrconnect://${'a'.repeat(64)}?relay=wss://relay.invalid&secret=s&perms=nip44_decrypt`;
+  const link = `/connections?import=${encodeURIComponent(uri)}`;
+  const uriInput = page.getByPlaceholder('nostrconnect://...');
+
+  await clearAuthStorage(page);
+  await page.goto(link);
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByPlaceholder('Enter username').fill(username);
+  await page.getByPlaceholder('Enter password').fill(password);
+  await page.getByRole('button', { name: 'Sign In', exact: true }).click();
+  await expect(uriInput).toHaveValue(uri);
+  await expect(page).toHaveURL(/\/connections$/);
+
+  await clearAuthStorage(page);
+  await page.goto(link);
+  await page.getByRole('link', { name: 'Register' }).click();
+  await page.getByPlaceholder('Choose a username').fill(`${username}-2`);
+  await page.getByPlaceholder('At least 8 characters').fill(DEFAULT_PASSWORD);
+  await page.getByPlaceholder('Repeat password').fill(DEFAULT_PASSWORD);
+  await page.getByRole('button', { name: 'Create Account' }).click();
+  await expect(uriInput).toHaveValue(uri);
 });

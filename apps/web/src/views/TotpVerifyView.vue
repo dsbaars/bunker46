@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { continueAfterLogin } from '@/router';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { api } from '@/lib/api';
@@ -12,7 +12,6 @@ import { errorText } from '@/lib/errors';
 
 const { t } = useI18n();
 
-const router = useRouter();
 const auth = useAuthStore();
 const settings = useSettingsStore();
 
@@ -31,7 +30,7 @@ async function handleVerify() {
     const profile = await api.get<any>('/users/me');
     auth.setUser(profile);
     await settings.load(res.accessToken);
-    router.push('/dashboard');
+    continueAfterLogin();
   } catch (err) {
     error.value = errorText(err, 'totpVerify.errors.invalidCode');
   } finally {
