@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.0] - 2027-01-01
+
+Adds the web interface in five languages and your own period on the dashboard. Installations from the
+prebuilt images only need the new images; the server updates the database when it starts.
+
 ### Added
 
 - Settings shows the version and commit that are running, and warns when the server and the web
@@ -37,7 +42,6 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Registering with a username or password of the wrong length explains what is wrong, instead of
   "Request failed: 400".
 - Dashboard: new activity no longer replaces the whole page with a loading message.
-
 - The form for a `nostrconnect://` URI keeps the permissions you chose when the URI changes. A
   permission you removed came back.
 - Signing in opens the page you asked for, instead of always the dashboard. A `nostrconnect://` link
@@ -108,6 +112,7 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/dsbaars/bunker46/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/dsbaars/bunker46/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/dsbaars/bunker46/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/dsbaars/bunker46/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/dsbaars/bunker46/releases/tag/v0.1.0
