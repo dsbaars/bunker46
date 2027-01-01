@@ -41,6 +41,8 @@ describe('ConnectionsService', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findMany: vi.fn().mockResolvedValue([]),
       },
+      // The array form: the operations were already created by the caller.
+      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)) as never,
     };
     encryption = {
       encrypt: vi.fn().mockReturnValue('encrypted'),
@@ -198,6 +200,18 @@ describe('ConnectionsService', () => {
         { connectionId: 'conn-1', method: 'sign_event', kind: 30078, allowed: true },
         { connectionId: 'conn-1', method: 'nip44_decrypt', kind: null, allowed: true },
       ]);
+      // A request the client recorded before the seed becomes the grant.
+      expect(prisma.connectionPermission?.updateMany).toHaveBeenCalledWith({
+        where: {
+          connectionId: 'conn-1',
+          allowed: false,
+          OR: [
+            { method: 'sign_event', kind: 30078 },
+            { method: 'nip44_decrypt', kind: null },
+          ],
+        },
+        data: { allowed: true },
+      });
     });
 
     it('seeds a repeated permission once', async () => {
@@ -233,6 +247,7 @@ describe('ConnectionsService', () => {
 
       expect(prisma.bunkerConnection?.create).toHaveBeenCalled();
       expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
+      expect(prisma.connectionPermission?.updateMany).not.toHaveBeenCalled();
     });
 
     it('should throw NotFoundException when the nsec key does not belong to the user (C1)', async () => {
@@ -403,7 +418,33 @@ describe('ConnectionsService', () => {
           { connectionId: 'conn-1', method: 'sign_event', kind: 1, allowed: true },
           { connectionId: 'conn-1', method: 'ping', kind: null, allowed: true },
         ],
+        skipDuplicates: true,
       });
+      // A request that arrived in the meantime becomes the grant.
+      expect(prisma.connectionPermission?.updateMany).toHaveBeenCalledWith({
+        where: {
+          connectionId: 'conn-1',
+          allowed: false,
+          OR: [
+            { method: 'sign_event', kind: 1 },
+            { method: 'ping', kind: null },
+          ],
+        },
+        data: { allowed: true },
+      });
+      // All four steps run in one transaction.
+      const ops = vi.mocked(prisma.$transaction!).mock.calls[0]?.[0] as unknown as unknown[];
+      expect(ops).toHaveLength(4);
+    });
+
+    it('clears the grants without a transaction for an empty list', async () => {
+      await service.setPermissions('conn-1', []);
+      expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledTimes(1);
+      expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledWith({
+        where: { connectionId: 'conn-1', allowed: true },
+      });
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
     });
 
     it('stores a repeated method/kind once', async () => {
@@ -418,6 +459,7 @@ describe('ConnectionsService', () => {
           { connectionId: 'conn-1', method: 'nip44_encrypt', kind: null, allowed: true },
           { connectionId: 'conn-1', method: 'sign_event', kind: 1, allowed: true },
         ],
+        skipDuplicates: true,
       });
     });
   });
@@ -443,7 +485,8 @@ describe('ConnectionsService', () => {
     });
 
     it('skips what the connection already has, also without a kind', async () => {
-      // The unique index treats two NULL kinds as different, so skipDuplicates cannot catch these.
+      // In a database made with db:push the unique index still treats two NULL kinds as different,
+      // so skipDuplicates cannot catch these there.
       vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
         { method: 'nip44_encrypt', kind: null },
         { method: 'sign_event', kind: 1 },

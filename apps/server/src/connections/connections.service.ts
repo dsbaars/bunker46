@@ -109,14 +109,16 @@ export class ConnectionsService {
     // else a conservative default set. The RPC handler denies everything that is not granted here.
     const seed = uniquePermissions(seedPermissions ?? DEFAULT_CONNECTION_PERMISSIONS);
     if (seed.length > 0) {
+      const match = seed.map((p) => ({ method: p.method, kind: p.kind ?? null }));
       await this.prisma.connectionPermission.createMany({
-        data: seed.map((p) => ({
-          connectionId: conn.id,
-          method: p.method,
-          kind: p.kind ?? null,
-          allowed: true,
-        })),
+        data: match.map((m) => ({ ...m, connectionId: conn.id, allowed: true })),
         skipDuplicates: true,
+      });
+      // A client that connected between creating the connection and this seed may already have
+      // recorded a seeded permission as pending; skipDuplicates then skipped it, so grant that row.
+      await this.prisma.connectionPermission.updateMany({
+        where: { connectionId: conn.id, allowed: false, OR: match },
+        data: { allowed: true },
       });
     }
 
@@ -168,27 +170,36 @@ export class ConnectionsService {
    * silently discards a client's outstanding permission request.
    */
   async setPermissions(connectionId: string, requested: PermissionDescriptor[]) {
-    const permissions = uniquePermissions(requested);
-    await this.prisma.connectionPermission.deleteMany({ where: { connectionId, allowed: true } });
-    if (permissions.length > 0) {
+    const match = uniquePermissions(requested).map((p) => ({
+      method: p.method,
+      kind: p.kind ?? null,
+    }));
+    const clearGrants = this.prisma.connectionPermission.deleteMany({
+      where: { connectionId, allowed: true },
+    });
+    if (match.length === 0) {
+      await clearGrants;
+      return;
+    }
+    // One transaction, so a request the client sends meanwhile never sees the connection without
+    // grants (it would be denied and recorded as pending, and the insert would then fail on it).
+    await this.prisma.$transaction([
+      clearGrants,
       // Drop any pending row that is now being granted, to satisfy the (connectionId, method, kind)
       // unique constraint before inserting the granted rows.
-      await this.prisma.connectionPermission.deleteMany({
-        where: {
-          connectionId,
-          allowed: false,
-          OR: permissions.map((p) => ({ method: p.method, kind: p.kind ?? null })),
-        },
-      });
-      await this.prisma.connectionPermission.createMany({
-        data: permissions.map((p) => ({
-          connectionId,
-          method: p.method,
-          kind: p.kind ?? null,
-          allowed: true,
-        })),
-      });
-    }
+      this.prisma.connectionPermission.deleteMany({
+        where: { connectionId, allowed: false, OR: match },
+      }),
+      this.prisma.connectionPermission.createMany({
+        data: match.map((m) => ({ ...m, connectionId, allowed: true })),
+        skipDuplicates: true,
+      }),
+      // A request recorded in the meantime made skipDuplicates skip its grant: it becomes the grant.
+      this.prisma.connectionPermission.updateMany({
+        where: { connectionId, allowed: false, OR: match },
+        data: { allowed: true },
+      }),
+    ]);
   }
 
   /**

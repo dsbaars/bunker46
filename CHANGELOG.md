@@ -15,6 +15,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   arrive at the same time.
 - Saving a list of permissions that names the same permission twice no longer removes all of the
   connection's permissions with an error. It is stored once, also when a connection is created.
+- Saving permissions while the client is sending requests no longer can leave the connection with
+  only a pending request instead of its permissions. A request the client sends while a connection
+  is being created no longer stays pending for a permission the operator chose.
 
 ### Upgrading
 
