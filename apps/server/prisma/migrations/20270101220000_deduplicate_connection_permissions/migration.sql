@@ -13,3 +13,9 @@ USING (
   FROM "connection_permissions"
 ) AS ranked
 WHERE p."id" = ranked."id" AND ranked.n > 1;
+
+-- From now on the index refuses a second row without a kind too, also when two requests arrive at the
+-- same time. schema.prisma cannot express NULLS NOT DISTINCT; see the comment at its @@unique.
+DROP INDEX "connection_permissions_connection_id_method_kind_key";
+CREATE UNIQUE INDEX "connection_permissions_connection_id_method_kind_key"
+  ON "connection_permissions" ("connection_id", "method", "kind") NULLS NOT DISTINCT;

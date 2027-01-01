@@ -107,7 +107,7 @@ export class ConnectionsService {
 
     // Seed the granted permissions: the operator's explicit choice, even when that is nothing, or
     // else a conservative default set. The RPC handler denies everything that is not granted here.
-    const seed = seedPermissions ?? DEFAULT_CONNECTION_PERMISSIONS;
+    const seed = uniquePermissions(seedPermissions ?? DEFAULT_CONNECTION_PERMISSIONS);
     if (seed.length > 0) {
       await this.prisma.connectionPermission.createMany({
         data: seed.map((p) => ({
@@ -196,19 +196,24 @@ export class ConnectionsService {
    * to approve. Pending rows do NOT grant anything (the handler enforces only `allowed = true`), so a
    * client can never self-escalate. Rows that already exist (granted or pending) for the same
    * method/kind are skipped, so this never downgrades a granted permission and is idempotent.
-   * They are looked up first: the unique index treats two rows without a kind as different, so
-   * skipDuplicates alone would record nip44_encrypt again on every connect.
+   * They are looked up first, so that a database created with `db:push` (whose unique index still
+   * treats two rows without a kind as different) does not record nip44_encrypt again on every
+   * connect. Migrated databases also refuse such a row in the index, which covers requests that
+   * arrive at the same time. Returns how many requests were recorded.
    */
-  async requestPermissions(connectionId: string, requested: PermissionDescriptor[]) {
-    if (requested.length === 0) return;
+  async requestPermissions(
+    connectionId: string,
+    requested: PermissionDescriptor[],
+  ): Promise<number> {
+    if (requested.length === 0) return 0;
     const existing = await this.prisma.connectionPermission.findMany({
       where: { connectionId },
       select: { method: true, kind: true },
     });
     const known = new Set(existing.map((p) => permissionKey(p)));
     const permissions = uniquePermissions(requested).filter((p) => !known.has(permissionKey(p)));
-    if (permissions.length === 0) return;
-    await this.prisma.connectionPermission.createMany({
+    if (permissions.length === 0) return 0;
+    const { count } = await this.prisma.connectionPermission.createMany({
       data: permissions.map((p) => ({
         connectionId,
         method: p.method,
@@ -217,6 +222,7 @@ export class ConnectionsService {
       })),
       skipDuplicates: true,
     });
+    return count;
   }
 
   /**
@@ -374,7 +380,7 @@ function permissionKey(p: { method: string; kind?: number | null }): string {
 }
 
 /** The list without repeated method/kind pairs, first one kept. */
-function uniquePermissions(permissions: PermissionDescriptor[]): PermissionDescriptor[] {
+function uniquePermissions(permissions: readonly PermissionDescriptor[]): PermissionDescriptor[] {
   const seen = new Set<string>();
   return permissions.filter((p) => {
     const key = permissionKey(p);

@@ -200,6 +200,29 @@ describe('ConnectionsService', () => {
       ]);
     });
 
+    it('seeds a repeated permission once', async () => {
+      vi.mocked(prisma.nsecKey!.findFirst!).mockResolvedValue({
+        id: 'key-1',
+        userId: 'user-1',
+      } as never);
+
+      // The web interface sends no repeats, but an API call can.
+      await service.createConnection('user-1', 'key-1', 'client-pub', { name: 'App' }, [
+        { method: 'nip44_decrypt' },
+        { method: 'sign_event', kind: 1 },
+        { method: 'nip44_decrypt' },
+        { method: 'sign_event', kind: 1 },
+      ]);
+
+      const seedArg = vi.mocked(prisma.connectionPermission!.createMany!).mock.calls[0]?.[0] as {
+        data: Array<{ method: string; kind: number | null }>;
+      };
+      expect(seedArg.data.map((p) => [p.method, p.kind])).toEqual([
+        ['nip44_decrypt', null],
+        ['sign_event', 1],
+      ]);
+    });
+
     it('grants nothing when the operator-chosen list is empty', async () => {
       vi.mocked(prisma.nsecKey!.findFirst!).mockResolvedValue({
         id: 'key-1',
@@ -445,8 +468,17 @@ describe('ConnectionsService', () => {
       vi.mocked(prisma.connectionPermission!.findMany!).mockResolvedValue([
         { method: 'nip44_encrypt', kind: null },
       ] as never);
-      await service.requestPermissions('conn-1', [{ method: 'nip44_encrypt' }]);
+      await expect(
+        service.requestPermissions('conn-1', [{ method: 'nip44_encrypt' }]),
+      ).resolves.toBe(0);
       expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
+    });
+
+    it('returns how many requests the database recorded', async () => {
+      vi.mocked(prisma.connectionPermission!.createMany!).mockResolvedValue({ count: 1 });
+      await expect(
+        service.requestPermissions('conn-1', [{ method: 'nip44_decrypt' }]),
+      ).resolves.toBe(1);
     });
   });
 

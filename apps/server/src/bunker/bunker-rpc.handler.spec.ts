@@ -69,7 +69,7 @@ describe('BunkerRpcHandler', () => {
       findByClientAndSigner: vi.fn().mockResolvedValue(null),
       updateConnectionStatus: vi.fn().mockResolvedValue(undefined as never),
       setPermissions: vi.fn().mockResolvedValue(undefined as never),
-      requestPermissions: vi.fn().mockResolvedValue(undefined as never),
+      requestPermissions: vi.fn().mockResolvedValue(0),
       touchActivity: vi.fn().mockResolvedValue(undefined as never),
       createConnection: vi.fn().mockResolvedValue(undefined as never),
       deleteConnection: vi.fn().mockResolvedValue(undefined as never),
