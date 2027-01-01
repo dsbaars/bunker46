@@ -7,6 +7,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.2] - 2027-01-01
+
+Fixes two problems and makes it easier to run Bunker46 on platforms such as Umbrel and StartOS. There
+are no database migrations and no settings to change when you upgrade.
+
 ### Added
 
 - The web image has a setting `API_UPSTREAM` with the address of the server, `server:3000` by default.
@@ -150,7 +155,8 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/bunker46/bunker46/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/bunker46/bunker46/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/bunker46/bunker46/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/bunker46/bunker46/compare/v0.1.0...v0.1.1
