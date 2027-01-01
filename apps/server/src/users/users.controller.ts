@@ -10,9 +10,11 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
 import { UsersService } from './users.service.js';
+import { CREDENTIALS_LIMIT } from '../common/rate-limits.js';
 import { withCode } from '../common/with-code.js';
 import {
   UpdateUserSettingsSchema,
@@ -44,6 +46,7 @@ export class UsersController {
   }
 
   @Patch('me/password')
+  @Throttle(CREDENTIALS_LIMIT)
   @HttpCode(HttpStatus.OK)
   async changePassword(
     @Req() req: FastifyRequest & { user: { sub: string; sessionId?: string } },

@@ -23,6 +23,7 @@ import {
   type PermissionDescriptor,
   type RelayStatusDto,
 } from '@bunker46/shared-types';
+import { RELAY_TEST_LIMIT } from '../common/rate-limits.js';
 import { withCode } from '../common/with-code.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from '../auth/guards/totp-verified.guard.js';
@@ -170,7 +171,7 @@ export class BunkerController {
   /** Try a relay from the server, before or after adding it. */
   @Post('relays/test')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: { limit: 30, ttl: 60_000 }, auth: { limit: 30, ttl: 60_000 } })
+  @Throttle(RELAY_TEST_LIMIT)
   async testRelay(@Req() req: AuthReq, @Body() body: { url: string; nsecKeyId?: string }) {
     const url = SafeRelayUrlSchema.safeParse(body?.url);
     if (!url.success) {

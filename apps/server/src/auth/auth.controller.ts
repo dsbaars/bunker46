@@ -21,6 +21,7 @@ import {
   RegisterRequestSchema,
   type ApiErrorCode,
 } from '@bunker46/shared-types';
+import { CREDENTIALS_LIMIT } from '../common/rate-limits.js';
 import { withCode } from '../common/with-code.js';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/server';
 import { AuthService } from './auth.service.js';
@@ -142,7 +143,7 @@ export class AuthController {
   }
 
   @Post('register')
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle(CREDENTIALS_LIMIT)
   async register(
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -174,7 +175,7 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle(CREDENTIALS_LIMIT)
   async login(
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
@@ -201,7 +202,7 @@ export class AuthController {
   @Post('totp/verify')
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle(CREDENTIALS_LIMIT)
   @HttpCode(HttpStatus.OK)
   async verifyTotp(
     @Req() req: FastifyRequest & { user: { sub: string } },
@@ -261,7 +262,6 @@ export class AuthController {
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
   async refresh(@Req() req: FastifyRequest, @Res({ passthrough: true }) reply: FastifyReply) {
     const refreshToken = req.cookies?.[REFRESH_COOKIE];
     if (!refreshToken) {
@@ -338,14 +338,14 @@ export class AuthController {
 
   @Post('passkey/login/options')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle(CREDENTIALS_LIMIT)
   async passkeyLoginOptions(@Body() body: { username?: string }) {
     return this.passkeyService.generateAuthenticationOptions(body.username);
   }
 
   @Post('passkey/login/verify')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  @Throttle(CREDENTIALS_LIMIT)
   async passkeyLoginVerify(
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
