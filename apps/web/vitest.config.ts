@@ -1,8 +1,10 @@
 import { defineConfig } from 'vitest/config';
 import vue from '@vitejs/plugin-vue';
 import { resolve } from 'node:path';
+import { buildInfo } from '../../scripts/build-info.mjs';
 
 export default defineConfig({
+  define: { __BUILD_INFO__: JSON.stringify(buildInfo()) },
   plugins: [vue()],
   resolve: {
     alias: {

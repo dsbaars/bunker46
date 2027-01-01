@@ -19,6 +19,7 @@ import fastifyCookie from '@fastify/cookie';
 import { AppModule } from './app.module.js';
 import { serverEnvSchema } from '@bunker46/config';
 import { installProcessGuards } from './common/process-guards.js';
+import { buildInfo } from './common/build-info.js';
 
 async function bootstrap() {
   // Survive transient relay errors thrown asynchronously by nostr-tools (otherwise a flaky relay
@@ -55,7 +56,7 @@ async function bootstrap() {
     const swaggerConfig = new DocumentBuilder()
       .setTitle('Bunker46 API')
       .setDescription('NIP-46 Nsec Bunker Management API')
-      .setVersion('0.1.1')
+      .setVersion(buildInfo.version ?? 'unknown')
       .addBearerAuth()
       .build();
     const document = SwaggerModule.createDocument(app, swaggerConfig);

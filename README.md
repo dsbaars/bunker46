@@ -236,6 +236,15 @@ It prints one line per image and platform; every line must start with `OK`. The 
 Docker's [github-builder](https://github.com/docker/github-builder), the workflow that builds the
 images for this repository.
 
+#### Which version is running
+
+Settings shows the version and the commit of the server and the web interface, for example to check an
+update. The version is the one in `package.json`. The commit comes from the `.git` directory when you
+build from source. If you build without that directory, pass the full hash to both images with
+`--build-arg GIT_COMMIT=<hash>`; otherwise the commit is shown as unknown.
+
+#### Switching between source and prebuilt images
+
 To switch between building and prebuilt images, run the other compose file from the same directory
 with the same `.env`. Both use the same database volume.
 

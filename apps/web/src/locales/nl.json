@@ -391,6 +391,18 @@
     "preview": "Voorbeeld",
     "save": "Voorkeuren opslaan",
     "saved": "Voorkeuren opgeslagen.",
+    "about": {
+      "title": "Over",
+      "help": "Vermeld deze versie en commit als je een probleem meldt.",
+      "version": "Versie",
+      "commit": "Commit",
+      "unknown": "onbekend",
+      "server": "Server",
+      "web": "Webinterface",
+      "mismatch": "De server en de webinterface hebben niet dezelfde versie. Laad deze pagina opnieuw. Blijft deze melding staan, werk ze dan allebei bij.",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd!"
+    },
     "errors": {
       "save": "Instellingen opslaan mislukt"
     }
