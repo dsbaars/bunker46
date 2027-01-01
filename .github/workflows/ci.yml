@@ -1,6 +1,6 @@
 # CI: install, lint, format check, build, unit tests, migrations + DB integration tests, e2e (Playwright),
 # then multi-arch Docker images (published to GHCR on main and on version tags)
-# Uses latest action versions; Node 24 + pnpm 10 per package.json engines.
+# Uses latest action versions; Node 26 + pnpm 12 per package.json engines.
 name: CI
 
 on:
@@ -23,17 +23,17 @@ jobs:
       DATABASE_URL: postgresql://localhost:5432/ci?schema=public
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -65,17 +65,17 @@ jobs:
       DATABASE_URL: postgresql://localhost:5432/ci?schema=public
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -110,17 +110,17 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/bunker46
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -167,17 +167,17 @@ jobs:
       ENCRYPTION_KEY: ci-encryption-key-min-32-chars-for-e2e
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
         with:
           run_install: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'pnpm'
 
       - name: Install dependencies
@@ -193,7 +193,7 @@ jobs:
         run: echo "version=$(pnpm --filter @bunker46/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
 
       - name: Cache Playwright browsers
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         id: playwright-cache
         with:
           path: ~/.cache/ms-playwright
@@ -234,7 +234,7 @@ jobs:
       docker: ${{ steps.diff.outputs.docker }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 

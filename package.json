@@ -5,10 +5,10 @@
   "description": "NIP-46 Nsec Bunker Management Tool",
   "type": "module",
   "engines": {
-    "node": ">=24.0.0",
-    "pnpm": ">=10.0.0"
+    "node": ">=26.0.0",
+    "pnpm": ">=12.0.0"
   },
-  "packageManager": "pnpm@10.10.0",
+  "packageManager": "pnpm@12.31.0",
   "scripts": {
     "dev": "pnpm -r --parallel run dev",
     "dev:e2e": "E2E=1 pnpm dev",
@@ -37,15 +37,5 @@
     "lint-staged": "^17.7.1",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3"
-  },
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@nestjs/core",
-      "@prisma/client",
-      "@prisma/engines",
-      "prisma",
-      "argon2",
-      "esbuild"
-    ]
   }
 }

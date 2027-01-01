@@ -65,7 +65,7 @@
     "@nestjs/testing": "^12.8.0",
     "@swc/cli": "^0.8.2",
     "@swc/core": "^1.16.32",
-    "@types/node": "^24.19.5",
+    "@types/node": "^26.6.12",
     "@types/passport-jwt": "^4.0.2",
     "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.2",

@@ -7,8 +7,8 @@
 [![CI](https://github.com/dsbaars/bunker46/actions/workflows/ci.yml/badge.svg)](https://github.com/dsbaars/bunker46/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 [![Vue](https://img.shields.io/badge/Vue-3.5-brightgreen)](https://vuejs.org/)
-[![Node](https://img.shields.io/badge/Node-24+-green)](https://nodejs.org/)
-[![pnpm](https://img.shields.io/badge/pnpm-10+-orange)](https://pnpm.io/)
+[![Node](https://img.shields.io/badge/Node-26+-green)](https://nodejs.org/)
+[![pnpm](https://img.shields.io/badge/pnpm-12+-orange)](https://pnpm.io/)
 [![License](https://img.shields.io/github/license/dsbaars/bunker46)](LICENSE)
 
 A modern, secure NIP-46 Nsec Bunker management tool built with TypeScript.
@@ -34,7 +34,7 @@ Screenshots are captured with Playwright (WebP). The connections screenshot uses
 | **Database** | PostgreSQL 17                                                                |
 | **Auth**     | JWT + Argon2, TOTP (otplib), WebAuthn/Passkeys (@simplewebauthn)             |
 | **Testing**  | Vitest, Playwright, eslint-plugin-security                                   |
-| **Infra**    | Docker, Docker Compose, Node 24, pnpm 10, Redis (optional, for live updates) |
+| **Infra**    | Docker, Docker Compose, Node 26, pnpm 12, Redis (optional, for live updates) |
 
 ## Architecture
 
@@ -74,8 +74,8 @@ bunker46/
 
 ### Prerequisites
 
-- Node.js >= 24
-- pnpm >= 10
+- Node.js >= 26
+- pnpm >= 12
 - Docker & Docker Compose (for database)
 
 ### Development
