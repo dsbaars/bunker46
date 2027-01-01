@@ -17,6 +17,8 @@ COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/packages ./packages
 COPY . .
 WORKDIR /app
+# The commit to show under Settings. Without it, the build looks in the .git directory.
+ARG GIT_COMMIT
 RUN pnpm --filter @bunker46/web... run build
 
 FROM caddy:2-alpine AS production

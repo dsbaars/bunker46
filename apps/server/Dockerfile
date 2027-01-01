@@ -24,6 +24,8 @@ WORKDIR /app/apps/server
 ENV DATABASE_URL="postgresql://build:build@localhost:5432/build"
 RUN pnpm exec prisma generate
 WORKDIR /app
+# The commit to show under Settings. Without it, the build looks in the .git directory.
+ARG GIT_COMMIT
 RUN pnpm --filter @bunker46/server... run build
 
 FROM base AS production

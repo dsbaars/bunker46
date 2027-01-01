@@ -98,3 +98,10 @@ export const ApiErrorSchema = z.object({
   code: z.enum(API_ERROR_CODES).optional(),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** What is running. `null` means unknown. */
+export interface BuildInfoDto {
+  version: string | null;
+  /** Full commit hash. */
+  commit: string | null;
+}

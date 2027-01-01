@@ -10,6 +10,7 @@ import Button from '@/components/ui/Button.vue';
 import { errorText } from '@/lib/errors';
 import { useUiStore } from '@/stores/ui';
 import { language as currentLanguage, localeFor } from '@/i18n';
+import AboutCard from '@/components/AboutCard.vue';
 import LanguageSelect from '@/components/LanguageSelect.vue';
 
 const { t } = useI18n();
@@ -184,6 +185,8 @@ function previewTime(): string {
           </div>
         </div>
       </Card>
+
+      <AboutCard />
     </div>
   </div>
 </template>

@@ -391,6 +391,18 @@
     "preview": "Preview",
     "save": "Save Preferences",
     "saved": "Preferences saved.",
+    "about": {
+      "title": "About",
+      "help": "Mention this version and commit when you report a problem.",
+      "version": "Version",
+      "commit": "Commit",
+      "unknown": "unknown",
+      "server": "Server",
+      "web": "Web interface",
+      "mismatch": "The server and the web interface are not the same version. Reload this page. If this message stays, update both.",
+      "copy": "Copy",
+      "copied": "Copied!"
+    },
     "errors": {
       "save": "Failed to save settings"
     }

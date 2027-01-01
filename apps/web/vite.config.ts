@@ -3,8 +3,10 @@ import vue from '@vitejs/plugin-vue';
 import vueI18n from '@intlify/unplugin-vue-i18n/vite';
 import tailwindcss from '@tailwindcss/vite';
 import { resolve } from 'node:path';
+import { buildInfo } from '../../scripts/build-info.mjs';
 
 export default defineConfig({
+  define: { __BUILD_INFO__: JSON.stringify(buildInfo()) },
   plugins: [
     vue(),
     // Compiles the texts, so that the app can do without the message compiler.
