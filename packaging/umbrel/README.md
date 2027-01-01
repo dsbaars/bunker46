@@ -6,8 +6,10 @@ not submitted yet. See [issue 28](https://github.com/bunker46/bunker46/issues/28
 ## Before submitting
 
 The package needs the first release with `API_UPSTREAM` in the web image. Version 0.2.1 and older
-ignore that setting and could send logins to another app on the Umbrel. Until the placeholders are
-filled in, the package cannot be installed.
+ignore that setting and could send logins to another app on the Umbrel. The release must also include
+[pull request 49](https://github.com/bunker46/bunker46/pull/49). Without it, the limit of 10 requests
+per minute applies to almost every route, and a few open tabs can already reach it. Until the
+placeholders are filled in, the package cannot be installed.
 
 1. Publish the release. If it is not 0.2.2, change the version in `umbrel-app.yml` and in both image
    tags.
