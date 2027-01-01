@@ -5,15 +5,12 @@ not submitted yet. See [issue 28](https://github.com/bunker46/bunker46/issues/28
 
 ## Before submitting
 
-The package needs the first release with `API_UPSTREAM` in the web image. Version 0.2.1 and older
-ignore that setting and could send logins to another app on the Umbrel. The release must also include
-[pull request 49](https://github.com/bunker46/bunker46/pull/49). Without it, the limit of 10 requests
-per minute applies to almost every route, and a few open tabs can already reach it. Until the
-placeholders are filled in, the package cannot be installed.
+The package uses version 0.2.2. Do not use an older one: 0.2.1 and older ignore `API_UPSTREAM` and
+could send logins to another app on the Umbrel, and they limit almost every route to 10 requests per
+minute.
 
-1. Publish the release. If it is not 0.2.2, change the version in `umbrel-app.yml` and in both image
-   tags.
-2. Replace `sha256:TODO` in `docker-compose.yml` with the digest of each image:
+1. To use a newer release, change the version in `umbrel-app.yml` and in both image tags in
+   `docker-compose.yml`, and replace the digests with those of the new images:
 
    ```bash
    for app in server web; do
@@ -21,13 +18,13 @@ placeholders are filled in, the package cannot be installed.
    done
    ```
 
-3. Copy `bunker46/` to a clone of `getumbrel/umbrel-apps` and run
+2. Copy `bunker46/` to a clone of `getumbrel/umbrel-apps` and run
    `npm run lint:apps -- bunker46 --check-images` there.
-4. Install it on umbrelOS 2.0 or newer with the
+3. Install it on umbrelOS 2.0 or newer with the
    [testing guide](https://github.com/getumbrel/umbrel-apps/blob/master/.agents/skills/umbrel-test-app/SKILL.md).
    Import a key, sign something, restart the app and check that everything is still there. Also try a
    passkey.
-5. Open a pull request with screenshots and the logo, and mention
+4. Open a pull request with screenshots and the logo, and mention
    [the existing app request](https://github.com/getumbrel/umbrel-apps/issues/5816). Then fill in the
    link of the pull request at `submission` in `umbrel-app.yml`.
 

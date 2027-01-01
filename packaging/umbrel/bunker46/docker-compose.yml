@@ -5,7 +5,7 @@ services:
       APP_PORT: 8080
 
   web:
-    image: ghcr.io/bunker46/bunker46-web:0.2.2@sha256:TODO
+    image: ghcr.io/bunker46/bunker46-web:0.2.2@sha256:d2e04b9420ffbdcf3dab8b8acbd72239f88a20b81040791477a766db862e8cbe
     restart: on-failure
     environment:
       # Container names, here and below, because other apps on Umbrel's shared network also have
@@ -16,7 +16,7 @@ services:
         condition: service_healthy
 
   server:
-    image: ghcr.io/bunker46/bunker46-server:0.2.2@sha256:TODO
+    image: ghcr.io/bunker46/bunker46-server:0.2.2@sha256:49af67406908fd7acdef2ededb5a6587a0dda280fa3e8dbb0b3e757a55a6d006
     restart: on-failure
     init: true
     environment:
