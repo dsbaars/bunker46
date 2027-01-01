@@ -45,7 +45,7 @@ testWithAuth.describe('Settings General', () => {
     await expect(about.getByText(/^\d+\.\d+\.\d+$/)).toBeVisible({ timeout: 10000 });
     await expect(about.getByRole('link', { name: /^[0-9a-f]{7}$/ })).toHaveAttribute(
       'href',
-      /^https:\/\/github\.com\/dsbaars\/bunker46\/commit\/[0-9a-f]{40}$/,
+      /^https:\/\/github\.com\/bunker46\/bunker46\/commit\/[0-9a-f]{40}$/,
     );
     await expect(about.getByRole('alert')).toBeHidden();
   });

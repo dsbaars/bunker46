@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Only the newest [version](https://github.com/dsbaars/bunker46/tags) and the `main` branch get security
+Only the newest [version](https://github.com/bunker46/bunker46/tags) and the `main` branch get security
 fixes. The prebuilt images follow them: `latest` is the newest version and `edge` is `main`. Please
 check that the problem still exists in one of these before reporting it.
 
@@ -12,7 +12,7 @@ Please **do not** open a public issue or pull request for a security problem. Us
 private channels instead:
 
 - **GitHub private vulnerability reporting** (preferred):
-  [report a vulnerability](https://github.com/dsbaars/bunker46/security/advisories/new)
+  [report a vulnerability](https://github.com/bunker46/bunker46/security/advisories/new)
 - **Email:** [barge.lifter843@tupe.top](mailto:barge.lifter843@tupe.top)
 
 A useful report includes:
@@ -54,8 +54,8 @@ In scope is the server, the web interface and the published images, in particula
 Out of scope (please report these to the project concerned):
 
 - NIP-46 clients, including the
-  [Bunker46 extension](https://github.com/dsbaars/bunker46-extension), which has its own
-  [private vulnerability reporting](https://github.com/dsbaars/bunker46-extension/security/advisories/new);
+  [Bunker46 extension](https://github.com/bunker46/bunker46-extension), which has its own
+  [private vulnerability reporting](https://github.com/bunker46/bunker46-extension/security/advisories/new);
 - relays, `nostr-tools` and other dependencies, unless the problem lies in how Bunker46 uses them;
 - attacks that require an attacker who already controls the server, its database together with
   `ENCRYPTION_KEY`, or the user's browser or operating system;

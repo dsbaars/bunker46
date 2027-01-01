@@ -1,6 +1,6 @@
 {
   "name": "bunker46",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "NIP-46 Nsec Bunker Management Tool",
   "type": "module",

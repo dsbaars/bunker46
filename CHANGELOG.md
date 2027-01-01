@@ -7,6 +7,28 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.1] - 2027-01-01
+
+Bunker46 moved to its own organization on GitHub, <https://github.com/bunker46>. If you use the
+prebuilt images, change your compose file once to keep getting updates. The server and the web
+interface work the same as in 0.2.0, and there are no database migrations.
+
+### Changed
+
+- The prebuilt images are published as `ghcr.io/bunker46/bunker46-server` and
+  `ghcr.io/bunker46/bunker46-web`. The images under `ghcr.io/dsbaars` stay available but get no more
+  updates, and their `latest` stays at 0.2.0.
+- Links to the source code, also the one to the running commit in Settings, point to
+  `github.com/bunker46/bunker46`. GitHub redirects the old links.
+
+### Upgrading from 0.2.0 or earlier
+
+- Prebuilt images: download the new `docker-compose.ghcr.yml`, or replace `ghcr.io/dsbaars/` with
+  `ghcr.io/bunker46/` in your own. If `BUNKER46_VERSION` is set to 0.2.0 or older, remove it or set it
+  to 0.2.1 or newer. See "Moving from `ghcr.io/dsbaars`" in the README.
+- Building from source: nothing changes. To use the new address in your clone, run
+  `git remote set-url origin https://github.com/bunker46/bunker46.git`.
+
 ## [0.2.0] - 2027-01-01
 
 Adds the web interface in five languages and your own period on the dashboard. Installations from the
@@ -112,7 +134,8 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/dsbaars/bunker46/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/dsbaars/bunker46/compare/v0.1.1...v0.2.0
-[0.1.1]: https://github.com/dsbaars/bunker46/compare/v0.1.0...v0.1.1
-[0.1.0]: https://github.com/dsbaars/bunker46/releases/tag/v0.1.0
+[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/bunker46/bunker46/compare/v0.2.0...v0.2.1
+[0.2.0]: https://github.com/bunker46/bunker46/compare/v0.1.1...v0.2.0
+[0.1.1]: https://github.com/bunker46/bunker46/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/bunker46/bunker46/releases/tag/v0.1.0

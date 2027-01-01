@@ -4,12 +4,12 @@
   <img src="apps/web/public/logo.webp" alt="Bunker46" width="80" />
 </p>
 
-[![CI](https://github.com/dsbaars/bunker46/actions/workflows/ci.yml/badge.svg)](https://github.com/dsbaars/bunker46/actions/workflows/ci.yml)
+[![CI](https://github.com/bunker46/bunker46/actions/workflows/ci.yml/badge.svg)](https://github.com/bunker46/bunker46/actions/workflows/ci.yml)
 [![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue)](https://www.typescriptlang.org/)
 [![Vue](https://img.shields.io/badge/Vue-3.5-brightgreen)](https://vuejs.org/)
 [![Node](https://img.shields.io/badge/Node-26+-green)](https://nodejs.org/)
 [![pnpm](https://img.shields.io/badge/pnpm-12+-orange)](https://pnpm.io/)
-[![License](https://img.shields.io/github/license/dsbaars/bunker46)](LICENSE)
+[![License](https://img.shields.io/github/license/bunker46/bunker46)](LICENSE)
 
 A modern, secure NIP-46 Nsec Bunker management tool built with TypeScript.
 
@@ -173,13 +173,13 @@ open http://localhost:8080
 #### Prebuilt images
 
 Each release is published to the GitHub Container Registry for `linux/amd64` and `linux/arm64`, as
-`ghcr.io/dsbaars/bunker46-server` and `ghcr.io/dsbaars/bunker46-web`. You do not need to clone the
+`ghcr.io/bunker46/bunker46-server` and `ghcr.io/bunker46/bunker46-web`. You do not need to clone the
 repository; `docker-compose.ghcr.yml` and a `.env` are enough:
 
 ```bash
 # 1. Download the compose file into an empty directory
 mkdir bunker46 && cd bunker46
-curl -fLO https://raw.githubusercontent.com/dsbaars/bunker46/main/docker-compose.ghcr.yml
+curl -fLO https://raw.githubusercontent.com/bunker46/bunker46/main/docker-compose.ghcr.yml
 
 # 2. Create the .env as in step 1 above
 
@@ -203,15 +203,32 @@ docker compose -f docker-compose.ghcr.yml pull
 docker compose -f docker-compose.ghcr.yml up -d
 ```
 
+#### Moving from `ghcr.io/dsbaars`
+
+Up to 0.2.0 the images were published as `ghcr.io/dsbaars/bunker46-server` and
+`ghcr.io/dsbaars/bunker46-web`. Those stay available but get no more updates, and their `latest` stays
+at 0.2.0. To keep getting updates, in the directory with your `.env`:
+
+1. Back up the database, as shown above.
+2. Download the new `docker-compose.ghcr.yml` with the `curl` command above. If you changed the file,
+   replace `ghcr.io/dsbaars/` with `ghcr.io/bunker46/` in the two `image:` lines instead.
+3. If `BUNKER46_VERSION` in `.env` is `0.2.0` or older, remove it or set it to `0.2.1` or newer. The
+   new location does not have the older versions.
+4. Run the `pull` and `up -d` commands above.
+
+Your `.env` and the database volume stay the same, as long as you use the same directory.
+
+#### Verifying the images
+
 CI signs the build provenance of every image. To check that a release was built by this repository's
 workflow from its version tag, run this with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
 3 and `jq` installed:
 
 ```bash
-VERSION=0.2.0 # full version, not latest
+VERSION=0.2.1 # full version, not latest
 
 for app in server web; do
-  image=ghcr.io/dsbaars/bunker46-$app
+  image=ghcr.io/bunker46/bunker46-$app
   index=$(docker buildx imagetools inspect --raw "$image:$VERSION")
   for digest in $(echo "$index" | jq -r '.manifests[] | select(.platform.os == "linux") | .digest'); do
     provenance=$(echo "$index" | jq -r --arg d "$digest" \
@@ -219,7 +236,7 @@ for app in server web; do
     if cosign verify \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com \
       --certificate-identity-regexp '^https://github.com/docker/github-builder/.github/workflows/build.yml@' \
-      --certificate-github-workflow-repository dsbaars/bunker46 \
+      --certificate-github-workflow-repository bunker46/bunker46 \
       --certificate-github-workflow-ref "refs/tags/v$VERSION" \
       "$image@$provenance" >/dev/null 2>&1 &&
       docker buildx imagetools inspect --raw "$image@$provenance" |
@@ -234,7 +251,8 @@ done
 
 It prints one line per image and platform; every line must start with `OK`. The signing identity is
 Docker's [github-builder](https://github.com/docker/github-builder), the workflow that builds the
-images for this repository.
+images for this repository. For version 0.2.0 and older, replace `bunker46/bunker46` with
+`dsbaars/bunker46` in the image name and in `--certificate-github-workflow-repository`.
 
 #### Which version is running
 
