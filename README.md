@@ -254,6 +254,12 @@ Docker's [github-builder](https://github.com/docker/github-builder), the workflo
 images for this repository. For version 0.2.0 and older, replace `bunker46/bunker46` with
 `dsbaars/bunker46` in the image name and in `--certificate-github-workflow-repository`.
 
+#### Sharing a Docker network with other apps
+
+The web container sends API requests, including logins, to `server:3000`. If you attach it to a network
+where another container is also called `server`, set `API_UPSTREAM` on the `web` service to a name that
+is unique there, such as the container name: `API_UPSTREAM=bunker46-server-1:3000`.
+
 #### Which version is running
 
 Settings shows the version and the commit of the server and the web interface, for example to check an

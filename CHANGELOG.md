@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- The web image has a setting `API_UPSTREAM` with the address of the server, `server:3000` by default.
+  Set it when the containers share a Docker network with other apps, where the name `server` may not be
+  unique.
+
 ## [0.2.1] - 2027-01-01
 
 Bunker46 moved to its own organization on GitHub, <https://github.com/bunker46>. If you use the
