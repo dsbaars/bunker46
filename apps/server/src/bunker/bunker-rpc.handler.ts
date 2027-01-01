@@ -73,8 +73,8 @@ export class BunkerRpcHandler {
     const methodName = sanitizeMethodName(request.method);
     let connection = await this.connections.findByClientAndSigner(clientPubkey, signerPubkey);
 
-    if (!connection && request.method === 'connect') {
-      connection = await this.handleNewConnect(clientPubkey, signerPubkey, request);
+    if (request.method === 'connect' && (!connection || connection.status === 'REVOKED')) {
+      connection = (await this.handleNewConnect(clientPubkey, signerPubkey, request)) ?? connection;
     }
 
     if (!connection) {

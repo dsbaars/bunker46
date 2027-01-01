@@ -226,6 +226,37 @@ describe('ConnectionsService', () => {
     });
   });
 
+  describe('findByClientAndSigner', () => {
+    const identity = { clientPubkey: 'client-pub', nsecKey: { publicKey: 'signer-pub' } };
+
+    it('returns a usable connection without looking for revoked matches', async () => {
+      const active = { id: 'active', status: 'ACTIVE' };
+      const find = vi.mocked(prisma.bunkerConnection!.findFirst);
+      find.mockResolvedValueOnce(active as never);
+
+      await expect(service.findByClientAndSigner('client-pub', 'signer-pub')).resolves.toEqual(
+        active,
+      );
+      expect(find).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ where: { ...identity, status: { in: ['ACTIVE', 'PENDING'] } } }),
+      );
+    });
+
+    it('returns a revoked match only after looking for a usable connection', async () => {
+      const revoked = { id: 'revoked', status: 'REVOKED' };
+      const find = vi.mocked(prisma.bunkerConnection!.findFirst);
+      find.mockResolvedValueOnce(null).mockResolvedValueOnce(revoked as never);
+
+      await expect(service.findByClientAndSigner('client-pub', 'signer-pub')).resolves.toEqual(
+        revoked,
+      );
+      expect(find).toHaveBeenNthCalledWith(
+        2,
+        expect.objectContaining({ where: { ...identity, status: { in: ['REVOKED'] } } }),
+      );
+    });
+  });
+
   describe('getConnection', () => {
     it('should throw NotFoundException when connection not found', async () => {
       await expect(service.getConnection('conn-1', 'user-1')).rejects.toThrow(NotFoundException);

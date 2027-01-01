@@ -341,19 +341,23 @@ export class ConnectionsService {
    * cannot have a request addressed to key A served by a connection bound to key B — which could
    * sign/decrypt with the wrong key under a different, possibly broader permission set.
    *
-   * REVOKED connections are returned too, so the RPC handler can tell the client it was revoked. The
-   * caller MUST check the status before serving the request.
+   * The same signer key can belong to more than one account, so there can be several matches. A REVOKED
+   * connection is only returned when there is no active or pending one, so the RPC handler can tell the
+   * client it was revoked. The caller MUST check the status before serving the request.
    */
   async findByClientAndSigner(clientPubkey: string, signerPubkey: string) {
-    return this.prisma.bunkerConnection.findFirst({
-      where: {
-        clientPubkey,
-        status: { in: ['ACTIVE', 'PENDING', 'REVOKED'] },
-        nsecKey: { publicKey: signerPubkey },
-      },
-      include: { permissions: true, nsecKey: true },
-      orderBy: { createdAt: 'desc' },
-    });
+    const findWithStatuses = (statuses: PrismaConnectionStatus[]) =>
+      this.prisma.bunkerConnection.findFirst({
+        where: {
+          clientPubkey,
+          status: { in: statuses },
+          nsecKey: { publicKey: signerPubkey },
+        },
+        include: { permissions: true, nsecKey: true },
+        orderBy: { createdAt: 'desc' },
+      });
+
+    return (await findWithStatuses(['ACTIVE', 'PENDING'])) ?? findWithStatuses(['REVOKED']);
   }
 
   async getAllConnectionsForNsecKey(nsecKeyId: string) {

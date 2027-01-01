@@ -11,7 +11,9 @@
 
 	# route keeps order: API proxy first, then SPA fallback (try_files has higher default order than reverse_proxy)
 	route {
-		reverse_proxy /api* server:3000 {
+		# API_UPSTREAM is the address of the server. Set it when other containers on the network can also
+		# be called "server", because requests, including logins, could then reach the wrong one.
+		reverse_proxy /api* {$API_UPSTREAM:server:3000} {
 			# Add the address that connected to us to X-Forwarded-For, like every proxy in the chain. The
 			# server decides with TRUST_PROXY which of these addresses it believes.
 			header_up X-Forwarded-For "{http.request.header.X-Forwarded-For}, {remote_host}"

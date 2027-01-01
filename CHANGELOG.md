@@ -18,6 +18,27 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - A migration removes permissions that are stored more than once, keeping one per connection,
   method and kind: the granted one if there is one.
 
+## [0.2.2] - 2027-01-01
+
+Fixes two problems and makes it easier to run Bunker46 on platforms such as Umbrel and StartOS. There
+are no database migrations and no settings to change when you upgrade.
+
+### Added
+
+- The web image has a setting `API_UPSTREAM` with the address of the server, `server:3000` by default.
+  Set it when the containers share a Docker network with other apps, where the name `server` may not be
+  unique.
+
+### Fixed
+
+- When two accounts have the same key, a revoked connection in one account no longer blocks the
+  connection of the same app in the other account, or a new `bunker://` URI for it. This went wrong
+  since 0.1.0.
+- The limit of 10 requests per minute for logging in applied to almost every other route as well. With
+  several tabs or devices behind one IP address, the web interface could get "too many requests"
+  errors. It now only applies to registering, logging in and changing the password. Other routes allow
+  100 requests per minute, and testing a relay still allows 30.
+
 ## [0.2.1] - 2027-01-01
 
 Bunker46 moved to its own organization on GitHub, <https://github.com/bunker46>. If you use the
@@ -145,7 +166,8 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/bunker46/bunker46/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/bunker46/bunker46/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/bunker46/bunker46/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/bunker46/bunker46/compare/v0.1.0...v0.1.1

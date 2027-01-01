@@ -225,7 +225,7 @@ workflow from its version tag, run this with [cosign](https://docs.sigstore.dev/
 3 and `jq` installed:
 
 ```bash
-VERSION=0.2.1 # full version, not latest
+VERSION=0.2.2 # full version, not latest
 
 for app in server web; do
   image=ghcr.io/bunker46/bunker46-$app
@@ -253,6 +253,12 @@ It prints one line per image and platform; every line must start with `OK`. The 
 Docker's [github-builder](https://github.com/docker/github-builder), the workflow that builds the
 images for this repository. For version 0.2.0 and older, replace `bunker46/bunker46` with
 `dsbaars/bunker46` in the image name and in `--certificate-github-workflow-repository`.
+
+#### Sharing a Docker network with other apps
+
+The web container sends API requests, including logins, to `server:3000`. If you attach it to a network
+where another container is also called `server`, set `API_UPSTREAM` on the `web` service to a name that
+is unique there, such as the container name: `API_UPSTREAM=bunker46-server-1:3000`.
 
 #### Which version is running
 
