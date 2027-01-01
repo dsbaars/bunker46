@@ -1,9 +1,9 @@
-FROM node:24-slim AS base
-RUN corepack enable && corepack prepare pnpm@10.10.0 --activate
+FROM node:26-slim AS base
+RUN npm install -g pnpm@12.31.0
 WORKDIR /app
 
 FROM base AS deps
-COPY pnpm-lock.yaml pnpm-workspace.yaml package.json .npmrc ./
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json ./
 COPY apps/web/package.json apps/web/package.json
 COPY packages/tsconfig/package.json packages/tsconfig/package.json
 COPY packages/eslint-config/package.json packages/eslint-config/package.json
@@ -12,6 +12,8 @@ COPY packages/config/package.json packages/config/package.json
 RUN pnpm install --frozen-lockfile --filter @bunker46/web...
 
 FROM base AS build
+# The dependencies come from the deps stage, so pnpm must not install them again before each command.
+ENV pnpm_config_verify_deps_before_run=false
 COPY --from=deps /app/node_modules ./node_modules
 COPY --from=deps /app/apps/web/node_modules ./apps/web/node_modules
 COPY --from=deps /app/packages ./packages

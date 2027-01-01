@@ -25,6 +25,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- Development and the Docker images use Node.js 26 and pnpm 12. Building from source needs Node.js 26 or
+  newer and pnpm 12 or newer.
 - API: `PATCH /api/users/me/settings` refuses unknown date and time formats.
 - The period on the dashboard also applies to Recent Activity, which used to show everything.
 - "Last 7 days" on the dashboard means today and the 6 days before it, in your own time zone. The
