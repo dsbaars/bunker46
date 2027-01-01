@@ -12,6 +12,10 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - When two accounts have the same key, a revoked connection in one account no longer blocks the
   connection of the same app in the other account, or a new `bunker://` URI for it. This went wrong
   since 0.1.0.
+- The limit of 10 requests per minute for logging in applied to almost every other route as well. With
+  several tabs or devices behind one IP address, the web interface could get "too many requests"
+  errors. It now only applies to registering, logging in and changing the password. Other routes allow
+  100 requests per minute, and testing a relay still allows 30.
 
 ## [0.2.1] - 2027-01-01
 
