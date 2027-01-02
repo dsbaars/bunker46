@@ -7,6 +7,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.3.0] - 2027-01-02
+
 Keeps you signed in while you use the web interface, adds recovery codes for two-factor
 authentication, and asks for your password before changes to how you sign in. There is one database
 migration, which runs when the server starts. There are no settings to change.
@@ -41,8 +43,8 @@ migration, which runs when the server starts. There are no settings to change.
 - Requests from clients that are more than 10 minutes old, or dated more than 10 minutes ahead, are
   ignored. A relay that keeps requests can no longer have them carried out again after a restart. The
   clocks of the server and of your apps must be right to within 10 minutes.
-- Signing in with a username and a passkey, and the time it took to refuse a password, told whether an
-  account exists.
+- The answer to signing in with a username and a passkey, and the time it took to refuse a password, no
+  longer tell whether an account exists.
 - The event stream only accepts the access token in the `Authorization` header, not in the URL, where
   it could end up in logs. It allows 20 open streams per user.
 
@@ -233,7 +235,8 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.3...HEAD
+[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/bunker46/bunker46/compare/v0.2.3...v0.3.0
 [0.2.3]: https://github.com/bunker46/bunker46/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/bunker46/bunker46/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/bunker46/bunker46/compare/v0.2.0...v0.2.1

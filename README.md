@@ -225,7 +225,7 @@ workflow from its version tag, run this with [cosign](https://docs.sigstore.dev/
 3 and `jq` installed:
 
 ```bash
-VERSION=0.2.3 # full version, not latest
+VERSION=0.3.0 # full version, not latest
 
 for app in server web; do
   image=ghcr.io/bunker46/bunker46-$app
