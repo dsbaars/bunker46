@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
-import { useAuthStore } from '../stores/auth.js';
+import { $auth, useAuthStore } from '../stores/auth.js';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -105,6 +105,14 @@ router.beforeEach((to) => {
     return { name: 'dashboard' };
   }
   return;
+});
+
+// The session ended while the user was on a page. After the login they return to it.
+$auth.listen(({ expired }) => {
+  const page = router.currentRoute.value;
+  if (!expired || !page.meta.requiresAuth) return;
+  pageAfterLogin = page.fullPath;
+  void router.push({ name: 'login' });
 });
 
 export { router };

@@ -20,14 +20,31 @@ class ApiClient {
     return (await this.request('PATCH', path, body)).json();
   }
 
-  async delete(path: string): Promise<void> {
-    await this.request('DELETE', path);
+  async delete(path: string, body?: unknown): Promise<void> {
+    await this.request('DELETE', path, body);
   }
 
   private async request(method: string, path: string, body?: unknown): Promise<Response> {
-    let res: Response;
+    const auth = useAuthStore();
+    const sentToken = auth.accessToken;
+    let res = await this.send(method, path, body);
+    if (!res.ok) {
+      const error = await this.toError(res);
+      // Without a code, the server did not accept the access token. It did not look at the rest of the
+      // request, so that can be sent again. Errors about a wrong password or code do have a code.
+      const tokenRefused = res.status === 401 && !error.code && auth.isAuthenticated;
+      // Another request may have renewed the token already.
+      const renewed = tokenRefused && (auth.accessToken !== sentToken || (await auth.renew()));
+      if (!renewed) throw error;
+      res = await this.send(method, path, body);
+      if (!res.ok) throw await this.toError(res);
+    }
+    return res;
+  }
+
+  private async send(method: string, path: string, body?: unknown): Promise<Response> {
     try {
-      res = await fetch(`${BASE_URL}${path}`, {
+      return await fetch(`${BASE_URL}${path}`, {
         method,
         headers: this.getHeaders(!!body),
         body: body ? JSON.stringify(body) : undefined,
@@ -36,8 +53,6 @@ class ApiClient {
     } catch (err) {
       throw new ApiError(err instanceof Error ? err.message : 'Network error', 0);
     }
-    if (!res.ok) throw await this.toError(res);
-    return res;
   }
 
   private getHeaders(hasBody: boolean): HeadersInit {

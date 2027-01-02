@@ -6,11 +6,16 @@ import { api } from '@/lib/api';
 import { useAuthStore } from '@/stores/auth';
 import { useSettingsStore } from '@/stores/settings';
 import { useFormatting } from '@/composables/useFormatting';
+import type { UserProfileDto } from '@bunker46/shared-types';
 import { startRegistration } from '@simplewebauthn/browser';
 import Button from '@/components/ui/Button.vue';
 import Card from '@/components/ui/Card.vue';
 import Input from '@/components/ui/Input.vue';
 import Badge from '@/components/ui/Badge.vue';
+import ConfirmPasswordDialog, {
+  type PasswordRequest,
+} from '@/components/auth/ConfirmPasswordDialog.vue';
+import RecoveryCodesDialog from '@/components/auth/RecoveryCodesDialog.vue';
 import { ApiError, errorText } from '@/lib/errors';
 
 const { t } = useI18n();
@@ -24,9 +29,15 @@ const { formatDate } = useFormatting();
 const totpEnabled = ref(false);
 const totpSetup = ref<{ secret: string; qrCodeDataUrl: string; otpauthUrl: string } | null>(null);
 const totpCode = ref('');
+const totpPassword = ref('');
+const recoveryCodesLeft = ref(0);
+const newRecoveryCodes = ref<string[] | null>(null);
 const totpError = ref('');
 const totpSuccess = ref('');
 const totpLoading = ref(false);
+
+/** The change that waits for the password of the user. */
+const passwordRequest = ref<PasswordRequest | null>(null);
 
 // Passkey state
 interface Passkey {
@@ -62,10 +73,26 @@ const sessionsError = ref('');
 const revokeOthersLoading = ref(false);
 
 onMounted(async () => {
-  if (auth.user) totpEnabled.value = auth.user.totpEnabled;
+  if (auth.user) showAccount(auth.user);
+  await loadAccount();
   await loadPasskeys();
   await loadSessions();
 });
+
+function showAccount(user: UserProfileDto) {
+  totpEnabled.value = user.totpEnabled;
+  recoveryCodesLeft.value = user.recoveryCodesLeft;
+}
+
+async function loadAccount() {
+  try {
+    const user = await api.get<UserProfileDto>('/users/me');
+    auth.setUser(user);
+    showAccount(user);
+  } catch {
+    // silent
+  }
+}
 
 async function loadPasskeys() {
   try {
@@ -95,22 +122,20 @@ async function confirmTotp() {
       success: boolean;
       message?: string;
       code?: string;
-      requireReauth?: boolean;
+      accessToken?: string;
+      recoveryCodes?: string[];
     }>('/auth/totp/enable', {
       secret: totpSetup.value.secret,
       code: totpCode.value,
+      password: totpPassword.value,
     });
-    if (res.success) {
-      totpSetup.value = null;
-      totpCode.value = '';
-      if (res.requireReauth) {
-        await auth.logout();
-        router.push({ path: '/login', query: { totpEnabled: '1' } });
-        return;
-      }
-      totpEnabled.value = true;
+    if (res.success && res.accessToken) {
+      // All sessions have ended, and this one has been replaced by a new one.
+      auth.setTokens(res.accessToken);
+      cancelTotpSetup();
+      newRecoveryCodes.value = res.recoveryCodes ?? null;
       totpSuccess.value = t('security.totp.enabled');
-      if (auth.user) auth.setUser({ ...auth.user, totpEnabled: true });
+      await Promise.all([loadAccount(), loadSessions()]);
     } else {
       totpError.value = errorText(
         new ApiError(res.message ?? '', 400, res.code),
@@ -124,35 +149,63 @@ async function confirmTotp() {
   }
 }
 
-async function disableTotp() {
-  totpError.value = '';
+function disableTotp() {
   totpSuccess.value = '';
-  totpLoading.value = true;
-  try {
-    await api.delete('/auth/totp');
-    totpEnabled.value = false;
-    totpSuccess.value = t('security.totp.disabled');
-    if (auth.user) auth.setUser({ ...auth.user, totpEnabled: false });
-  } catch (err) {
-    totpError.value = errorText(err, 'security.totp.errors.disable');
-  } finally {
-    totpLoading.value = false;
-  }
+  passwordRequest.value = {
+    title: 'security.totp.disable',
+    help: 'security.totp.disableHelp',
+    failed: 'security.totp.errors.disable',
+    destructive: true,
+    async run(password) {
+      await api.delete('/auth/totp', { password });
+      totpSuccess.value = t('security.totp.disabled');
+      await loadAccount();
+    },
+  };
+}
+
+function createRecoveryCodes() {
+  totpSuccess.value = '';
+  passwordRequest.value = {
+    title: recoveryCodesLeft.value > 0 ? 'security.recovery.replace' : 'security.recovery.create',
+    help: recoveryCodesLeft.value > 0 ? 'security.recovery.replaceHelp' : 'security.recovery.none',
+    failed: 'security.recovery.errors.create',
+    async run(password) {
+      const res = await api.post<{ recoveryCodes: string[] }>('/auth/totp/recovery-codes', {
+        password,
+      });
+      newRecoveryCodes.value = res.recoveryCodes;
+      await loadAccount();
+    },
+  };
 }
 
 function cancelTotpSetup() {
   totpSetup.value = null;
   totpCode.value = '';
+  totpPassword.value = '';
   totpError.value = '';
 }
 
 // Passkeys
-async function registerPasskey() {
+function registerPasskey() {
   passkeyStatus.value = '';
   passkeyRegistered.value = false;
+  passwordRequest.value = {
+    title: 'security.passkeys.register',
+    help: 'security.passkeys.registerHelp',
+    failed: 'security.passkeys.errors.register',
+    async run(password) {
+      const options = await api.post<any>('/auth/passkey/register/options', { password });
+      // Not awaited, so that the dialog closes before the browser opens its own window.
+      void createPasskey(options);
+    },
+  };
+}
+
+async function createPasskey(options: any) {
   passkeyLoading.value = true;
   try {
-    const options = await api.get<any>('/auth/passkey/register/options');
     const attResp = await startRegistration({ optionsJSON: options });
     const result = await api.post<{ verified: boolean }>('/auth/passkey/register/verify', attResp);
     if (result.verified) {
@@ -169,15 +222,19 @@ async function registerPasskey() {
   }
 }
 
-async function deletePasskey(id: string) {
+function deletePasskey(id: string) {
   passkeyStatus.value = '';
   passkeyRegistered.value = false;
-  try {
-    await api.delete(`/auth/passkey/${id}`);
-    await loadPasskeys();
-  } catch (err) {
-    passkeyStatus.value = errorText(err, 'security.passkeys.errors.delete');
-  }
+  passwordRequest.value = {
+    title: 'security.passkeys.delete',
+    help: 'security.passkeys.deleteHelp',
+    failed: 'security.passkeys.errors.delete',
+    destructive: true,
+    async run(password) {
+      await api.delete(`/auth/passkey/${id}`, { password });
+      await loadPasskeys();
+    },
+  };
 }
 
 // Session manager
@@ -316,28 +373,71 @@ async function handleChangePassword() {
             <p class="text-xs text-muted-foreground text-center mb-4 font-mono break-all">
               {{ totpSetup.secret }}
             </p>
-            <div class="flex gap-3 mb-2">
+            <form class="space-y-3" @submit.prevent="confirmTotp">
               <Input
                 v-model="totpCode"
                 :placeholder="t('security.totp.codePlaceholder')"
-                class="flex-1"
+                :aria-label="t('security.totp.codePlaceholder')"
                 maxlength="6"
+                inputmode="numeric"
+                autocomplete="one-time-code"
               />
-              <Button :loading="totpLoading" @click="confirmTotp">
-                {{ t('common.verify') }}
-              </Button>
-            </div>
-            <Button variant="ghost" size="sm" @click="cancelTotpSetup">
-              {{ t('common.cancel') }}
-            </Button>
+              <div>
+                <label for="totp-password" class="text-sm font-medium mb-1.5 block">{{
+                  t('security.password.current')
+                }}</label>
+                <Input
+                  id="totp-password"
+                  v-model="totpPassword"
+                  type="password"
+                  autocomplete="current-password"
+                />
+              </div>
+              <div class="flex gap-3">
+                <Button :loading="totpLoading">
+                  {{ t('common.verify') }}
+                </Button>
+                <Button type="button" variant="ghost" @click="cancelTotpSetup">
+                  {{ t('common.cancel') }}
+                </Button>
+              </div>
+            </form>
             <p v-if="totpError" class="text-sm text-destructive mt-2">
               {{ totpError }}
             </p>
           </div>
 
           <!-- Enabled state -->
-          <div v-else-if="totpEnabled" class="flex gap-3">
-            <Button variant="destructive" :loading="totpLoading" @click="disableTotp">
+          <div v-else-if="totpEnabled">
+            <div class="mb-4 rounded-lg border border-border bg-muted/30 p-3">
+              <h3 class="text-sm font-medium">
+                {{ t('security.recovery.title') }}
+              </h3>
+              <p
+                class="text-sm mt-1 mb-3"
+                :class="
+                  recoveryCodesLeft > 0
+                    ? 'text-muted-foreground'
+                    : 'text-amber-800 dark:text-amber-200'
+                "
+              >
+                {{
+                  recoveryCodesLeft > 0
+                    ? t('security.recovery.left', recoveryCodesLeft)
+                    : t('security.recovery.none')
+                }}
+              </p>
+              <Button variant="outline" size="sm" @click="createRecoveryCodes">
+                {{
+                  t(
+                    recoveryCodesLeft > 0
+                      ? 'security.recovery.replace'
+                      : 'security.recovery.create',
+                  )
+                }}
+              </Button>
+            </div>
+            <Button variant="destructive" @click="disableTotp">
               {{ t('security.totp.disable') }}
             </Button>
           </div>
@@ -514,5 +614,8 @@ async function handleChangePassword() {
         </Card>
       </div>
     </div>
+
+    <ConfirmPasswordDialog v-model="passwordRequest" />
+    <RecoveryCodesDialog v-model="newRecoveryCodes" />
   </div>
 </template>

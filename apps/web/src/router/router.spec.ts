@@ -1,9 +1,11 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRouter, createMemoryHistory } from 'vue-router';
+import type * as AuthStore from '@/stores/auth';
 
 const mockUseAuthStore = vi.fn();
 
-vi.mock('@/stores/auth', () => ({
+vi.mock('@/stores/auth', async (importOriginal) => ({
+  $auth: (await importOriginal<typeof AuthStore>()).$auth,
   useAuthStore: () => mockUseAuthStore(),
 }));
 
@@ -71,5 +73,20 @@ describe('continueAfterLogin', () => {
 
     await continueAfterLogin();
     expect(router.currentRoute.value.fullPath).toBe('/dashboard');
+  });
+
+  it('should return to the page where the session ended', async () => {
+    const { router, continueAfterLogin } = await import('./index.js');
+    const { $auth } = await import('@/stores/auth');
+    mockUseAuthStore.mockReturnValue({ isAuthenticated: true });
+    await router.push('/settings/relays?tab=1');
+
+    mockUseAuthStore.mockReturnValue({ isAuthenticated: false });
+    $auth.set({ accessToken: null, user: null, requiresTotp: false, expired: true });
+    await vi.waitFor(() => expect(router.currentRoute.value.name).toBe('login'));
+
+    mockUseAuthStore.mockReturnValue({ isAuthenticated: true });
+    await continueAfterLogin();
+    expect(router.currentRoute.value.fullPath).toBe('/settings/relays?tab=1');
   });
 });

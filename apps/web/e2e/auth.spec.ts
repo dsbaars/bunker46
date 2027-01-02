@@ -31,12 +31,6 @@ test.describe('Authentication', () => {
     await expect(page.getByText('Two-Factor Authentication')).toBeVisible();
   });
 
-  // TOTP full flow (login → 2FA page → enter code → dashboard) skipped: requires a seeded test user with TOTP enabled and a known secret to generate codes. See docs/TEST_COVERAGE.md.
-  test.skip('should complete login with TOTP when user has 2FA enabled', async ({ page }) => {
-    await page.goto('/login');
-    // Would fill username/password of TOTP user, submit, then fill 6-digit code, then assert dashboard
-  });
-
   test('should register and redirect to dashboard', async ({ page }) => {
     await registerAndLogin(page);
     await expect(page).toHaveURL(/\/dashboard/);

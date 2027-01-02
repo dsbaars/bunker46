@@ -7,6 +7,56 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+Keeps you signed in while you use the web interface, adds recovery codes for two-factor
+authentication, and asks for your password before changes to how you sign in. There is one database
+migration, which runs when the server starts. There are no settings to change.
+
+### Added
+
+- Recovery codes for two-factor authentication. You get ten when you turn it on, and each one signs
+  you in once without the authenticator app. Settings → Security shows how many are left and makes new
+  ones. If you already use two-factor authentication, you have none yet: create them there.
+- The web interface sends a Content Security Policy and a Permissions Policy. They limit what a
+  malicious script could do and keep the interface out of frames of other sites.
+
+### Changed
+
+- The web interface renews the session by itself, also after the computer was asleep or offline. Until
+  now, everything failed after 15 minutes on a page, until you reloaded it. If the session has really
+  ended, you go to the sign-in page, and after signing in back to the page you were on.
+- Live updates on the dashboard and the connections page continue after a lost connection or a restart
+  of the server, and show what happened in between.
+- Turning two-factor authentication on or off, creating recovery codes, and adding or removing a
+  passkey ask for your current password. Turning it on still ends all your sessions, but the browser
+  you do it in stays signed in.
+- Signing in with a passkey no longer has a field for a username. Every passkey made with a released
+  version works without it.
+- A client that asks for its relays with `switch_relays` gets the ones where the bunker listens for it
+  now: those of the connection and those of your account. Clients that connected with a `bunker://` URI
+  got no answer until now, so they could not follow when you changed your relays.
+- A request that is refused because of a missing permission is logged as denied, not as an error.
+
+### Security
+
+- Requests from clients that are more than 10 minutes old, or dated more than 10 minutes ahead, are
+  ignored. A relay that keeps requests can no longer have them carried out again after a restart. The
+  clocks of the server and of your apps must be right to within 10 minutes.
+- Signing in with a username and a passkey, and the time it took to refuse a password, told whether an
+  account exists.
+- The event stream only accepts the access token in the `Authorization` header, not in the URL, where
+  it could end up in logs. It allows 20 open streams per user.
+
+### Fixed
+
+- Two tabs that renewed the session at the same moment could end with an error and a signed out tab.
+
+### Upgrading
+
+- A migration adds a table for recovery codes and three columns to the sessions. You stay signed in.
+- API clients: `GET /api/auth/passkey/register/options` is now a `POST`. That route, and the ones that
+  change two-factor authentication or delete a passkey, need the current password as `password` in the
+  body. `/api/events/stream` no longer accepts `?access_token=`.
+
 ## [0.2.3] - 2027-01-02
 
 Fixes permissions that were requested or stored more than once, and permissions that could get lost or

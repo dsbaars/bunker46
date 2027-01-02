@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { generateSecret, generateURI, verifySync } from 'otplib';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
 import { UsersService } from '../users/users.service.js';
+import { generateRecoveryCodes } from './recovery-codes.js';
 import * as QRCode from 'qrcode';
 
 @Injectable()
@@ -29,8 +30,18 @@ export class TotpService {
     return result.valid;
   }
 
-  async enableTotp(userId: string, secret: string) {
+  /** Returns the recovery codes. This is the only time they can be shown. */
+  async enableTotp(userId: string, secret: string): Promise<string[]> {
     const encryptedSecret = this.encryption.encrypt(secret);
-    await this.usersService.updateTotpSecret(userId, encryptedSecret);
+    const { codes, hashes } = generateRecoveryCodes(userId);
+    await this.usersService.updateTotpSecret(userId, encryptedSecret, hashes);
+    return codes;
+  }
+
+  /** Replace the recovery codes. The old ones stop working. */
+  async regenerateRecoveryCodes(userId: string): Promise<string[]> {
+    const { codes, hashes } = generateRecoveryCodes(userId);
+    await this.usersService.replaceRecoveryCodes(userId, hashes);
+    return codes;
   }
 }
