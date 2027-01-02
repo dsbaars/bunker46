@@ -71,6 +71,8 @@ function isKeyPair(nsecHex: string, publicKey: string): boolean {
   }
 }
 
+const nowInSeconds = () => Math.floor(Date.now() / 1000);
+
 const isAuthRequired = (reason: string) => reason.startsWith('auth-required:');
 
 export interface PendingSecretInfo {
@@ -114,6 +116,9 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
     this.rpcHandler.setPendingSecretLookup((signerPubkey, secret) => {
       return this.consumePendingSecret(signerPubkey, secret);
     });
+    this.rpcHandler.setRelayLookup((userId, connectionRelays) =>
+      this.relaysForConnection(userId, connectionRelays),
+    );
 
     await this.syncKeys();
     this.logger.log(`Resumed listeners for ${this.activeListeners.size} nsec key(s)`);
@@ -221,6 +226,15 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
       orderBy: { createdAt: 'asc' },
     });
     return configured.length > 0 ? configured.map((r) => r.url) : [...this.defaultRelays];
+  }
+
+  /**
+   * The relays where the signer listens for a connection: its own and those of its user. Relays that
+   * only belong to other connections are left out, because they are none of this client's business.
+   */
+  private async relaysForConnection(userId: string, connectionRelays: string[]): Promise<string[]> {
+    const relays = [...connectionRelays, ...(await this.getBaseRelayUrlsForUser(userId))];
+    return uniqueRelays(relays.filter((url) => SafeRelayUrlSchema.safeParse(url).success));
   }
 
   /** Apply changed settings or connections of a user to their running listeners. */
@@ -378,7 +392,13 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
 
     const poolSub = pool.subscribe(
       [url],
-      { kinds: [NOSTR_CONSTANTS.NIP46_KIND], '#p': [signerPubkeyHex] },
+      {
+        kinds: [NOSTR_CONSTANTS.NIP46_KIND],
+        '#p': [signerPubkeyHex],
+        // Saves relays from sending what isCurrent refuses anyway. Not enough by itself: it stays the
+        // same when the connection is restored later, and a relay may ignore it.
+        since: nowInSeconds() - NOSTR_CONSTANTS.REQUEST_MAX_AGE_S,
+      },
       {
         onauth: shared
           ? undefined
@@ -387,6 +407,7 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
         onevent: async (event) => {
           if (!active || listener.seen.has(event.id)) return;
           sub.open = true;
+          if (!this.isCurrent(event)) return;
           listener.seen.add(event.id);
           if (listener.seen.size > MAX_SEEN_EVENTS) {
             const [oldest] = listener.seen;
@@ -416,6 +437,16 @@ export class BunkerService implements OnModuleInit, OnModuleDestroy {
         },
       },
     );
+  }
+
+  /** Whether a request is recent. An old one may have been handled before the last restart. */
+  private isCurrent(event: { pubkey: string; created_at: number }): boolean {
+    const age = nowInSeconds() - event.created_at;
+    if (Math.abs(age) <= NOSTR_CONSTANTS.REQUEST_MAX_AGE_S) return true;
+    this.logger.warn(
+      `Ignoring NIP-46 message from ${event.pubkey.slice(0, 12)}...: dated ${Math.abs(age)}s ${age > 0 ? 'ago' : 'ahead'}. Repeated by a relay, or the client's clock is wrong.`,
+    );
+    return false;
   }
 
   stopListeningForKey(signerPubkeyHex: string) {
