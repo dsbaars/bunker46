@@ -42,8 +42,10 @@ describe('ConnectionsService', () => {
         findMany: vi.fn().mockResolvedValue([]),
       },
       $queryRaw: vi.fn().mockResolvedValue([]) as never,
-      // The array form: the operations were already created by the caller.
-      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)) as never,
+      // In the array form, the operations were already created by the caller.
+      $transaction: vi.fn((arg: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
+        typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+      ) as never,
     };
     encryption = {
       encrypt: vi.fn().mockReturnValue('encrypted'),
@@ -556,6 +558,11 @@ describe('ConnectionsService', () => {
         data: { allowed: true },
       });
       expect(prisma.connectionPermission?.deleteMany).not.toHaveBeenCalled();
+      // In one transaction, after taking the lock.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledBefore(
+        vi.mocked(prisma.connectionPermission!.findMany!),
+      );
     });
 
     it('only removes a request for something that is already granted', async () => {

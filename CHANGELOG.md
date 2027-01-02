@@ -19,8 +19,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   only a pending request instead of its permissions. A request the client sends while a connection
   is being created no longer stays pending for a permission the operator chose.
 - Saving permissions twice in quick succession no longer leaves permissions from the first save in
-  place, also when the second one is "Revoke all". The last save wins. The connection page waits for
-  a change to be saved before it accepts the next one.
+  place, also when the second one is "Revoke all". The last save wins. The same goes for "Revoke all"
+  while a permission request is being approved. The connection page waits for a change to be saved
+  before it accepts the next one.
 
 ### Upgrading
 
