@@ -102,6 +102,21 @@ describe.skipIf(!RUN)('sessions and recovery codes (DB integration)', () => {
     },
   );
 
+  it('gives every late request the same token, so none ends the one the browser has', async () => {
+    const { refreshToken: old } = await auth.register('bob', 'password');
+    await auth.refreshTokens(old);
+    later(MINUTE);
+    const first = await auth.refreshTokens(old);
+    later(MINUTE);
+    const second = await auth.refreshTokens(old);
+    expect(first.refreshToken).toBeDefined();
+    expect(second.refreshToken).toBe(first.refreshToken);
+    // Also when the answer to either of them got lost.
+    later(MINUTE);
+    expect((await auth.refreshTokens(first.refreshToken!)).refreshToken).toBeDefined();
+    await expect(auth.refreshTokens(old)).rejects.toThrow('Invalid or expired');
+  });
+
   it('makes one alternate token when many late requests arrive together', async () => {
     const { refreshToken: old } = await auth.register('bob', 'password');
     await auth.refreshTokens(old);

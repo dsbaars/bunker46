@@ -66,6 +66,13 @@ export class AuthService {
       .digest('hex');
   }
 
+  /** The alternate for a replaced token, which only the server can make. See refreshTokens. */
+  private alternateToken(previousToken: string): string {
+    return createHmac('sha384', this.refreshTokenSecret)
+      .update(`alternate-refresh-token:${previousToken}`)
+      .digest('hex');
+  }
+
   async register(
     username: string,
     password: string,
@@ -186,7 +193,8 @@ export class AuthService {
    *
    * A late request with the replaced token does not tell whether the browser has the new one. So it gets
    * an alternate token and the new one stays valid too. The first of the two that is used shows which
-   * one the browser has, and ends the other.
+   * one the browser has, and ends the other. Every late request gets the same alternate token, so a
+   * second one does not end the token that the browser got from the first.
    */
   async refreshTokens(
     refreshToken: string,
@@ -217,7 +225,9 @@ export class AuthService {
       if (now - (session.rotatedAt?.getTime() ?? 0) < CONCURRENT_REFRESH_MS) return answer();
     }
 
-    const newRefreshToken = randomBytes(48).toString('hex');
+    const newRefreshToken = isPrevious
+      ? this.alternateToken(refreshToken)
+      : randomBytes(48).toString('hex');
     const newTokenHash = this.hashRefreshToken(newRefreshToken);
     const { count } = await this.prisma.session.updateMany({
       where: {
