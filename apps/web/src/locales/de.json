@@ -49,8 +49,10 @@
       "KEY_INVALID": "Das ist kein gültiger geheimer Schlüssel",
       "KEY_LABEL_LENGTH": "Die Bezeichnung muss 1 bis 100 Zeichen haben",
       "KEY_NOT_FOUND": "Schlüssel nicht gefunden",
+      "PASSKEY_LOGIN_FAILED": "Anmeldung mit diesem Passkey nicht möglich",
       "PASSKEY_NOT_FOUND": "Passkey nicht gefunden",
       "PERMISSIONS_INVALID": "Ungültige Berechtigungen",
+      "RECOVERY_CODE_INVALID": "Ungültiger oder bereits verwendeter Wiederherstellungscode",
       "REGISTRATION_DISABLED": "Die Registrierung ist deaktiviert",
       "RELAY_URL_INVALID": "Ungültige Relay-URL",
       "RELAY_URL_NOT_WSS": "Nur Relay-URLs mit wss:// sind erlaubt",
@@ -84,12 +86,8 @@
     "submit": "Anmelden",
     "or": "oder",
     "passkey": "Mit Passkey anmelden",
-    "useUsername": "Stattdessen Benutzernamen verwenden",
-    "hideUsername": "Ausblenden",
-    "passkeyUsernamePlaceholder": "Benutzername (für ältere Passkeys)",
     "noAccount": "Noch kein Konto? {register}",
     "register": "Registrieren",
-    "totpEnabled": "Die Zwei-Faktor-Authentifizierung wurde aktiviert. Bitte melden Sie sich erneut an.",
     "errors": {
       "failed": "Anmeldung fehlgeschlagen",
       "passkeyFailed": "Anmeldung mit Passkey fehlgeschlagen",
@@ -115,6 +113,10 @@
     "title": "Zwei-Faktor-Authentifizierung",
     "subtitle": "Geben Sie den 6-stelligen Code aus Ihrer Authenticator-App ein",
     "code": "TOTP-Code",
+    "useRecoveryCode": "Stattdessen Wiederherstellungscode verwenden",
+    "recoverySubtitle": "Geben Sie einen der Wiederherstellungscodes ein, die Sie beim Aktivieren der Zwei-Faktor-Authentifizierung gespeichert haben. Jeder Code funktioniert einmal.",
+    "recoveryCode": "Wiederherstellungscode",
+    "useApp": "Stattdessen Authenticator-App verwenden",
     "errors": {
       "invalidCode": "Ungültiger Code"
     }
@@ -424,6 +426,7 @@
       "codePlaceholder": "6-stelligen Code eingeben",
       "setUp": "TOTP einrichten",
       "disable": "TOTP deaktivieren",
+      "disableHelp": "Ab jetzt genügt Ihr Passwort allein, um sich anzumelden. Ihre Wiederherstellungscodes funktionieren nicht mehr.",
       "enabled": "Die Zwei-Faktor-Authentifizierung wurde aktiviert.",
       "disabled": "Die Zwei-Faktor-Authentifizierung wurde deaktiviert.",
       "errors": {
@@ -432,12 +435,32 @@
         "disable": "TOTP konnte nicht deaktiviert werden"
       }
     },
+    "recovery": {
+      "title": "Wiederherstellungscodes",
+      "left": "Noch {n} Wiederherstellungscode übrig. | Noch {n} Wiederherstellungscodes übrig.",
+      "none": "Sie haben keine Wiederherstellungscodes. Ohne sie können Sie sich nicht anmelden, wenn Sie Ihre Authenticator-App verlieren.",
+      "create": "Wiederherstellungscodes erstellen",
+      "replace": "Neue Codes erstellen",
+      "replaceHelp": "Ihre bisherigen Codes funktionieren dann nicht mehr.",
+      "help": "Bewahren Sie diese Codes an einem sicheren Ort auf, zum Beispiel in einem Passwortmanager. Mit einem Code können Sie sich anmelden, wenn Sie Ihre Authenticator-App verlieren. Jeder Code funktioniert einmal, und die Codes werden nicht erneut angezeigt.",
+      "copy": "Kopieren",
+      "copied": "Kopiert!",
+      "download": "Herunterladen",
+      "done": "Ich habe diese Codes gespeichert",
+      "errors": {
+        "create": "Wiederherstellungscodes konnten nicht erstellt werden",
+        "copy": "Die Codes konnten nicht kopiert werden. Laden Sie sie stattdessen herunter."
+      }
+    },
     "passkeys": {
       "title": "Passkeys",
       "help": "Registrieren Sie einen Hardware-Sicherheitsschlüssel oder einen biometrischen Authenticator, um sich ohne Passwort anzumelden.",
       "added": "Hinzugefügt am {date}",
       "register": "Passkey registrieren",
+      "registerHelp": "Geben Sie Ihr Passwort ein, um einen Passkey hinzuzufügen.",
       "registered": "Passkey erfolgreich registriert!",
+      "delete": "Passkey entfernen",
+      "deleteHelp": "Sie können sich mit diesem Passkey nicht mehr anmelden.",
       "errors": {
         "verification": "Überprüfung fehlgeschlagen",
         "register": "Passkey konnte nicht registriert werden",

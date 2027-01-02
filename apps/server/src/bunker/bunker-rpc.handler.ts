@@ -37,6 +37,8 @@ export class BunkerRpcHandler {
     secret: string,
   ) => PendingSecretResult | undefined;
 
+  private relayLookup?: (userId: string, connectionRelays: string[]) => Promise<string[]>;
+
   constructor(
     private readonly connections: ConnectionsService,
     private readonly loggingService: LoggingService,
@@ -48,6 +50,11 @@ export class BunkerRpcHandler {
     fn: (signerPubkey: string, secret: string) => PendingSecretResult | undefined,
   ) {
     this.pendingSecretLookup = fn;
+  }
+
+  /** How to find the relays where the signer listens for a connection. */
+  setRelayLookup(fn: (userId: string, connectionRelays: string[]) => Promise<string[]>) {
+    this.relayLookup = fn;
   }
 
   async handleRequest(
@@ -254,7 +261,11 @@ export class BunkerRpcHandler {
         }
 
         case 'switch_relays': {
-          result = connection.relays.length > 0 ? JSON.stringify(connection.relays) : 'null';
+          // A bunker:// connection has no relays of its own: its client knows only those that were in
+          // the URI. Answering with the current ones lets it follow when the user changes them.
+          const relays =
+            (await this.relayLookup?.(connection.userId, connection.relays)) ?? connection.relays;
+          result = relays.length > 0 ? JSON.stringify(relays) : 'null';
           break;
         }
 
@@ -303,7 +314,7 @@ export class BunkerRpcHandler {
       clientPubkey: connection.clientPubkey,
       method: methodName,
       eventKind,
-      result: error ? 'ERROR' : 'APPROVED',
+      result: deniedPermission ? 'DENIED' : error ? 'ERROR' : 'APPROVED',
       durationMs,
       errorMessage: error,
     });

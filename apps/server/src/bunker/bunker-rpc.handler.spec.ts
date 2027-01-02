@@ -122,6 +122,24 @@ describe('BunkerRpcHandler', () => {
     });
   });
 
+  describe('switch_relays', () => {
+    it('answers with the relays where the signer listens now', async () => {
+      const connection = { ...makeConnection([]), relays: [] };
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(connection as never);
+      const lookup = vi.fn().mockResolvedValue(['wss://new.example.com']);
+      handler.setRelayLookup(lookup);
+      const res = await handle(request('switch_relays'));
+      expect(res).toEqual({ id: 'req-1', result: '["wss://new.example.com"]' });
+      expect(lookup).toHaveBeenCalledWith('user-1', []);
+    });
+
+    it('answers null when there is nothing to offer', async () => {
+      vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
+      handler.setRelayLookup(async () => []);
+      expect(await handle(request('switch_relays'))).toEqual({ id: 'req-1', result: 'null' });
+    });
+  });
+
   describe('logout', () => {
     it('acks first and removes the connection only after the reply was sent', async () => {
       vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
@@ -419,7 +437,7 @@ describe('BunkerRpcHandler', () => {
       vi.mocked(connections.findByClientAndSigner!).mockResolvedValue(makeConnection([]) as never);
       await handle(request('sign_event', [signEventJson(1)]));
       expect(loggingService.logSigningAction).toHaveBeenCalledWith(
-        expect.objectContaining({ method: 'sign_event', result: 'ERROR' }),
+        expect.objectContaining({ method: 'sign_event', result: 'DENIED' }),
       );
     });
   });

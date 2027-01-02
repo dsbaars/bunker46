@@ -150,6 +150,30 @@ describe('UsersService', () => {
       const result = await usersService.verifyPassword(mockUser, 'wrong');
       expect(result).toBe(false);
     });
+
+    it('does the same work without a user, and never accepts the password', async () => {
+      expect(await usersService.verifyPassword(null, 'password')).toBe(false);
+      expect(argon2.verify).toHaveBeenLastCalledWith('hashed-password', 'password');
+    });
+  });
+
+  describe('confirmPassword', () => {
+    beforeEach(() => {
+      vi.mocked(prisma.user!.findUnique!).mockResolvedValue(mockUser);
+    });
+
+    it('accepts the current password', async () => {
+      await expect(usersService.confirmPassword('user-1', 'password')).resolves.toBeUndefined();
+    });
+
+    it.each([['wrong'], [undefined], [''], [{}]])('refuses %j', async (password) => {
+      vi.mocked(argon2.verify).mockResolvedValue(false);
+      const error = await usersService.confirmPassword('user-1', password).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      expect((error as UnauthorizedException).getResponse()).toMatchObject({
+        code: 'CURRENT_PASSWORD_INCORRECT',
+      });
+    });
   });
 
   describe('updatePassword', () => {
@@ -197,12 +221,16 @@ describe('UsersService', () => {
       const tx = {
         user: { update: vi.fn(async () => calls.push('update')) },
         session: { deleteMany: vi.fn(async () => calls.push('deleteMany')) },
+        recoveryCode: {
+          deleteMany: vi.fn(async () => calls.push('remove codes')),
+          createMany: vi.fn(async () => calls.push('store codes')),
+        },
       };
       prisma.$transaction = vi.fn((cb: (client: unknown) => unknown) =>
         Promise.resolve(cb(tx)),
       ) as unknown as PrismaService['$transaction'];
 
-      await usersService.updateTotpSecret('user-1', 'encrypted');
+      await usersService.updateTotpSecret('user-1', 'encrypted', ['hash']);
 
       expect(tx.user.update).toHaveBeenCalledWith({
         where: { id: 'user-1' },
@@ -210,7 +238,10 @@ describe('UsersService', () => {
       });
       // No exception for the current session: that one was made without a second factor too.
       expect(tx.session.deleteMany).toHaveBeenCalledWith({ where: { userId: 'user-1' } });
-      expect(calls).toEqual(['update', 'deleteMany']);
+      expect(tx.recoveryCode.createMany).toHaveBeenCalledWith({
+        data: [{ userId: 'user-1', codeHash: 'hash' }],
+      });
+      expect(calls).toEqual(['update', 'deleteMany', 'remove codes', 'store codes']);
     });
   });
 

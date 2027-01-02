@@ -49,8 +49,10 @@
       "KEY_INVALID": "Dit is geen geldige geheime sleutel",
       "KEY_LABEL_LENGTH": "Het label moet 1 tot 100 tekens hebben",
       "KEY_NOT_FOUND": "Sleutel niet gevonden",
+      "PASSKEY_LOGIN_FAILED": "Inloggen met deze passkey is niet gelukt",
       "PASSKEY_NOT_FOUND": "Passkey niet gevonden",
       "PERMISSIONS_INVALID": "Ongeldige machtigingen",
+      "RECOVERY_CODE_INVALID": "Ongeldige of al gebruikte herstelcode",
       "REGISTRATION_DISABLED": "Registreren is uitgeschakeld",
       "RELAY_URL_INVALID": "Ongeldige relay-URL",
       "RELAY_URL_NOT_WSS": "Alleen relay-URL's met wss:// zijn toegestaan",
@@ -84,12 +86,8 @@
     "submit": "Inloggen",
     "or": "of",
     "passkey": "Inloggen met passkey",
-    "useUsername": "Gebruikersnaam gebruiken",
-    "hideUsername": "Verbergen",
-    "passkeyUsernamePlaceholder": "Gebruikersnaam (voor oudere passkeys)",
     "noAccount": "Heb je nog geen account? {register}",
     "register": "Registreren",
-    "totpEnabled": "Tweestapsverificatie is ingeschakeld. Log opnieuw in.",
     "errors": {
       "failed": "Inloggen mislukt",
       "passkeyFailed": "Inloggen met passkey mislukt",
@@ -115,6 +113,10 @@
     "title": "Tweestapsverificatie",
     "subtitle": "Vul de 6-cijferige code uit je authenticator-app in",
     "code": "TOTP-code",
+    "useRecoveryCode": "Herstelcode gebruiken",
+    "recoverySubtitle": "Vul een van de herstelcodes in die je hebt bewaard toen je tweestapsverificatie inschakelde. Elke code werkt één keer.",
+    "recoveryCode": "Herstelcode",
+    "useApp": "Authenticator-app gebruiken",
     "errors": {
       "invalidCode": "Ongeldige code"
     }
@@ -424,6 +426,7 @@
       "codePlaceholder": "Vul de 6-cijferige code in",
       "setUp": "TOTP instellen",
       "disable": "TOTP uitschakelen",
+      "disableHelp": "Vanaf nu is alleen je wachtwoord genoeg om in te loggen. Je herstelcodes werken niet meer.",
       "enabled": "Tweestapsverificatie is ingeschakeld.",
       "disabled": "Tweestapsverificatie is uitgeschakeld.",
       "errors": {
@@ -432,12 +435,32 @@
         "disable": "TOTP uitschakelen mislukt"
       }
     },
+    "recovery": {
+      "title": "Herstelcodes",
+      "left": "Nog {n} herstelcode over. | Nog {n} herstelcodes over.",
+      "none": "Je hebt geen herstelcodes. Zonder herstelcodes kun je niet inloggen als je je authenticator-app kwijtraakt.",
+      "create": "Herstelcodes maken",
+      "replace": "Nieuwe codes maken",
+      "replaceHelp": "De codes die je nu hebt, werken dan niet meer.",
+      "help": "Bewaar deze codes op een veilige plek, zoals een wachtwoordmanager. Met een code kun je inloggen als je je authenticator-app kwijtraakt. Elke code werkt één keer en de codes worden niet opnieuw getoond.",
+      "copy": "Kopiëren",
+      "copied": "Gekopieerd!",
+      "download": "Downloaden",
+      "done": "Ik heb deze codes bewaard",
+      "errors": {
+        "create": "Herstelcodes maken mislukt",
+        "copy": "De codes konden niet worden gekopieerd. Download ze in plaats daarvan."
+      }
+    },
     "passkeys": {
       "title": "Passkeys",
       "help": "Registreer een hardwarebeveiligingssleutel of biometrische authenticator om zonder wachtwoord in te loggen.",
       "added": "Toegevoegd op {date}",
       "register": "Passkey registreren",
+      "registerHelp": "Vul je wachtwoord in om een passkey toe te voegen.",
       "registered": "Passkey geregistreerd!",
+      "delete": "Passkey verwijderen",
+      "deleteHelp": "Je kunt niet meer inloggen met deze passkey.",
       "errors": {
         "verification": "Controle mislukt",
         "register": "Passkey registreren mislukt",

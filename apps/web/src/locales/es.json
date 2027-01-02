@@ -49,8 +49,10 @@
       "KEY_INVALID": "Esta no es una clave secreta válida",
       "KEY_LABEL_LENGTH": "La etiqueta debe tener entre 1 y 100 caracteres",
       "KEY_NOT_FOUND": "Clave no encontrada",
+      "PASSKEY_LOGIN_FAILED": "No se pudo iniciar sesión con esta clave de acceso",
       "PASSKEY_NOT_FOUND": "Clave de acceso no encontrada",
       "PERMISSIONS_INVALID": "Permisos no válidos",
+      "RECOVERY_CODE_INVALID": "Código de recuperación no válido o ya utilizado",
       "REGISTRATION_DISABLED": "El registro está desactivado",
       "RELAY_URL_INVALID": "URL de relay no válida",
       "RELAY_URL_NOT_WSS": "Solo se permiten URLs de relay wss://",
@@ -84,12 +86,8 @@
     "submit": "Iniciar sesión",
     "or": "o",
     "passkey": "Iniciar sesión con clave de acceso",
-    "useUsername": "Usar el nombre de usuario",
-    "hideUsername": "Ocultar",
-    "passkeyUsernamePlaceholder": "Nombre de usuario (claves de acceso antiguas)",
     "noAccount": "¿No tienes cuenta? {register}",
     "register": "Regístrate",
-    "totpEnabled": "Se ha activado la autenticación de dos factores. Vuelve a iniciar sesión.",
     "errors": {
       "failed": "Error al iniciar sesión",
       "passkeyFailed": "Error al iniciar sesión con la clave de acceso",
@@ -115,6 +113,10 @@
     "title": "Autenticación de dos factores",
     "subtitle": "Introduce el código de 6 dígitos de tu aplicación de autenticación",
     "code": "Código TOTP",
+    "useRecoveryCode": "Usar un código de recuperación",
+    "recoverySubtitle": "Introduce uno de los códigos de recuperación que guardaste al activar la autenticación de dos factores. Cada código funciona una sola vez.",
+    "recoveryCode": "Código de recuperación",
+    "useApp": "Usar la aplicación de autenticación",
     "errors": {
       "invalidCode": "Código no válido"
     }
@@ -424,6 +426,7 @@
       "codePlaceholder": "Introduce el código de 6 dígitos",
       "setUp": "Configurar TOTP",
       "disable": "Desactivar TOTP",
+      "disableHelp": "A partir de ahora, tu contraseña basta para iniciar sesión. Tus códigos de recuperación dejan de funcionar.",
       "enabled": "Se ha activado la autenticación de dos factores.",
       "disabled": "Se ha desactivado la autenticación de dos factores.",
       "errors": {
@@ -432,12 +435,32 @@
         "disable": "Error al desactivar TOTP"
       }
     },
+    "recovery": {
+      "title": "Códigos de recuperación",
+      "left": "Queda {n} código de recuperación. | Quedan {n} códigos de recuperación.",
+      "none": "No tienes códigos de recuperación. Sin ellos no podrás iniciar sesión si pierdes tu aplicación de autenticación.",
+      "create": "Crear códigos de recuperación",
+      "replace": "Crear códigos nuevos",
+      "replaceHelp": "Los códigos que tienes ahora dejarán de funcionar.",
+      "help": "Guarda estos códigos en un lugar seguro, como un gestor de contraseñas. Con un código puedes iniciar sesión si pierdes tu aplicación de autenticación. Cada código funciona una sola vez y no se volverán a mostrar.",
+      "copy": "Copiar",
+      "copied": "¡Copiado!",
+      "download": "Descargar",
+      "done": "He guardado estos códigos",
+      "errors": {
+        "create": "Error al crear los códigos de recuperación",
+        "copy": "No se pudieron copiar los códigos. Descárgalos en su lugar."
+      }
+    },
     "passkeys": {
       "title": "Claves de acceso",
       "help": "Registra una llave de seguridad física o un autenticador biométrico para iniciar sesión sin contraseña.",
       "added": "Añadida el {date}",
       "register": "Registrar clave de acceso",
+      "registerHelp": "Introduce tu contraseña para añadir una clave de acceso.",
       "registered": "¡Clave de acceso registrada!",
+      "delete": "Quitar clave de acceso",
+      "deleteHelp": "Ya no podrás iniciar sesión con esta clave de acceso.",
       "errors": {
         "verification": "Error de verificación",
         "register": "Error al registrar la clave de acceso",

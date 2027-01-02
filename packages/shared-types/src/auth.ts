@@ -32,6 +32,8 @@ export interface UserProfileDto {
   id: string;
   username: string;
   totpEnabled: boolean;
+  /** Recovery codes that have not been used yet. */
+  recoveryCodesLeft: number;
   passkeysCount: number;
   createdAt: string;
 }

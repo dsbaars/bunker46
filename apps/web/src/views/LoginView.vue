@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { useRouter, useRoute } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { continueAfterLogin } from '@/router';
 import { useAuthStore } from '@/stores/auth';
@@ -20,30 +20,20 @@ import { errorText } from '@/lib/errors';
 const { t } = useI18n();
 
 const router = useRouter();
-const route = useRoute();
 const auth = useAuthStore();
-
-const totpJustEnabled = ref(false);
 const settings = useSettingsStore();
 const { config: authConfig, load: loadAuthConfig } = useAuthConfig();
 
-onMounted(() => {
-  loadAuthConfig();
-  if (route.query.totpEnabled === '1') {
-    totpJustEnabled.value = true;
-    router.replace({ path: '/login' });
-  }
-});
+onMounted(loadAuthConfig);
 
 const username = ref('');
 const password = ref('');
-const error = ref('');
+// Says why the user is here when their session ended while they were on a page.
+const error = ref(auth.expired ? t('errors.sessionExpired') : '');
 const loading = ref(false);
 
-const passkeyUsername = ref('');
 const passkeyError = ref('');
 const passkeyLoading = ref(false);
-const showPasskeyForm = ref(false);
 
 /** Normalize token keys from API (camelCase or snake_case). */
 function tokensFrom(res: Record<string, unknown>): { accessToken?: string } {
@@ -92,21 +82,12 @@ async function handleLogin() {
   }
 }
 
-/** Usernameless: no username, browser shows passkey picker. */
+/** Without a username: the browser shows the passkeys it knows. */
 async function handlePasskeyLogin() {
   passkeyError.value = '';
   passkeyLoading.value = true;
   try {
-    const payload =
-      showPasskeyForm.value && passkeyUsername.value.trim()
-        ? { username: passkeyUsername.value.trim() }
-        : {};
-    const opts = await api.post<{ options: unknown; userId?: string }>(
-      '/auth/passkey/login/options',
-      payload,
-    );
-    const options = opts.options;
-    const userId = opts.userId;
+    const { options } = await api.post<{ options: unknown }>('/auth/passkey/login/options');
     if (!options) {
       passkeyError.value = t('errors.invalidResponse');
       return;
@@ -114,11 +95,9 @@ async function handlePasskeyLogin() {
     const authResp = await startAuthentication({
       optionsJSON: options as PublicKeyCredentialRequestOptionsJSON,
     });
-    const verifyPayload = userId ? { userId, response: authResp } : { response: authResp };
-    const res = await api.post<Record<string, unknown>>(
-      '/auth/passkey/login/verify',
-      verifyPayload,
-    );
+    const res = await api.post<Record<string, unknown>>('/auth/passkey/login/verify', {
+      response: authResp,
+    });
 
     const verified = res.verified === true;
     const { accessToken } = tokensFrom(res);
@@ -168,12 +147,6 @@ async function handlePasskeyLogin() {
     </div>
 
     <Card>
-      <p
-        v-if="totpJustEnabled"
-        class="mb-4 text-sm text-green-600 dark:text-green-400 bg-green-50 dark:bg-green-950/40 border border-green-200 dark:border-green-800 rounded-lg px-3 py-2"
-      >
-        {{ t('login.totpEnabled') }}
-      </p>
       <form class="space-y-4" @submit.prevent="handleLogin">
         <div>
           <label class="text-sm font-medium mb-1.5 block">{{ t('common.username') }}</label>
@@ -218,24 +191,6 @@ async function handlePasskeyLogin() {
         >
           {{ t('login.passkey') }}
         </Button>
-        <button
-          type="button"
-          class="text-xs text-muted-foreground hover:text-foreground"
-          @click="showPasskeyForm = !showPasskeyForm"
-        >
-          {{ t(showPasskeyForm ? 'login.hideUsername' : 'login.useUsername') }}
-        </button>
-        <div v-if="showPasskeyForm" class="flex gap-2 items-end">
-          <Input
-            v-model="passkeyUsername"
-            :placeholder="t('login.passkeyUsernamePlaceholder')"
-            autocomplete="username"
-            class="flex-1"
-          />
-          <Button variant="outline" :loading="passkeyLoading" @click="handlePasskeyLogin">
-            {{ t('common.continue') }}
-          </Button>
-        </div>
         <p v-if="passkeyError" class="text-sm text-destructive">
           {{ passkeyError }}
         </p>
