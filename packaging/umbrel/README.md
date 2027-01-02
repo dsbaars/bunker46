@@ -1,38 +1,60 @@
 # Umbrel package
 
-`bunker46/` is the package for the [Umbrel App Store](https://github.com/getumbrel/umbrel-apps). It is
-not submitted yet. See [issue 28](https://github.com/bunker46/bunker46/issues/28).
+`bunker46/` is the package for the [Umbrel App Store](https://github.com/getumbrel/umbrel-apps). It was
+submitted in [getumbrel/umbrel-apps#6998](https://github.com/getumbrel/umbrel-apps/pull/6998) and waits
+for review.
 
-## Before submitting
+## Releasing a new version
 
-The package uses version 0.2.3. Do not use a version older than 0.2.2: those ignore `API_UPSTREAM` and
-could send logins to another app on the Umbrel, and they limit almost every route to 10 requests per
-minute.
+Umbrel does not pick up new versions by itself: each one needs a pull request there. Do this after each
+release of Bunker46, and right away when it fixes a security problem. Small releases can wait for the
+next one.
 
-1. To use a newer release, change the version in `umbrel-app.yml` and in both image tags in
-   `docker-compose.yml`, and replace the digests with those of the new images:
+You need Docker, `gh` (signed in), `cosign` 3 and Chromium for Playwright, and about 10 GB of free disk
+space for umbrelOS. Push the version tag, and then run this in a checkout of `main`:
 
-   ```bash
-   for app in server web; do
-     docker buildx imagetools inspect ghcr.io/bunker46/bunker46-$app:0.2.3 | grep '^Digest'
-   done
-   ```
+```bash
+node scripts/umbrel/release.mjs 0.2.4
+```
 
-2. Copy `bunker46/` to a clone of `getumbrel/umbrel-apps` and run
-   `npm run lint:apps -- bunker46 --check-images` there.
-3. Install it on umbrelOS 2.0 or newer with the
-   [testing guide](https://github.com/getumbrel/umbrel-apps/blob/master/.agents/skills/umbrel-test-app/SKILL.md).
-   Import a key, sign something, restart the app and check that everything is still there. Also try a
-   passkey.
-4. Open a pull request with screenshots and the logo, and mention
-   [the existing app request](https://github.com/getumbrel/umbrel-apps/issues/5816). Then fill in the
-   link of the pull request at `submission` in `umbrel-app.yml`.
+It changes files on this computer only:
 
-Umbrel makes the icon and the gallery. Each new version needs a new pull request there.
+1. It waits for the images of this version, and checks that CI built them from its tag.
+2. It sets the version, the images and the release notes, here and in a copy of the store. The release
+   notes are the summary of the version in `CHANGELOG.md`. Use `--notes <file>` for another text.
+3. It stops if Umbrel changed the package in the store, so that those changes are not lost.
+4. It runs Umbrel's linter.
+5. It tests the update on umbrelOS in a container: it installs the version that is in the store now,
+   creates an account, a key, a connection and a passkey, updates, and checks that they all still work.
+
+Then it shows the changes and where the text of the pull request is. Check both, and submit exactly what
+was tested with:
+
+```bash
+node scripts/umbrel/release.mjs 0.2.4 --submit
+```
+
+This pushes a branch to your fork of `umbrel-apps` and opens the pull request. While the app is not in
+the store yet, it pushes to the pull request that adds it instead.
+
+Also commit the changes in `bunker46/` to this repository.
+
+To test without preparing a release, run `node scripts/umbrel/test.mjs` for a new installation of this
+package, or add `--from-version 0.2.2` for an update from that version.
+
+### Changing more than the version
+
+- Never change the `id`, the names of the services or the labels in `exports.sh`. With another label for
+  the encryption key, the existing keys can no longer be read.
+- Users can skip versions, so an update has to work from every version that was in the store.
+- An update only replaces `docker-compose.yml`, `exports.sh`, `umbrel-app.yml`, `hooks/` and templates.
+  A new folder in `data/` needs a hook to create it.
+- Run the script with `--use-ours` to bring such changes to the store.
+- The images of Postgres and Redis are pinned too, so check them for security updates. For a change
+  without a new version of Bunker46, Umbrel uses a version such as `0.2.4-patch.1`; the script does not
+  support that yet. A new major version of Postgres needs a migration of the data.
 
 ## Known limits
-
-Decide about the first one before submitting.
 
 - **Another app can create the first account.** Umbrel's login protects the address in the browser, but
   other apps on the Umbrel can reach the containers directly. Until the first account exists, such an
