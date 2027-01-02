@@ -305,7 +305,13 @@ describe('AuthService', () => {
       // Look up by the hash of the presented token, never the plaintext.
       const hash = hashRefreshToken('bad-refresh');
       expect(prisma.session!.findFirst).toHaveBeenCalledWith({
-        where: { OR: [{ refreshTokenHash: hash }, { previousTokenHash: hash }] },
+        where: {
+          OR: [
+            { refreshTokenHash: hash },
+            { alternateTokenHash: hash },
+            { previousTokenHash: hash },
+          ],
+        },
         include: { user: true },
       });
     });

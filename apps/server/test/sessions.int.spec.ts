@@ -78,6 +78,41 @@ describe.skipIf(!RUN)('sessions and recovery codes (DB integration)', () => {
     expect((await auth.refreshTokens(again.refreshToken!)).refreshToken).toBeDefined();
   });
 
+  it.each([
+    ['the new token', 'new', 'late'],
+    ['the token from the late answer', 'late', 'new'],
+  ] as const)(
+    'goes on with %s when a request with the old one arrives late',
+    async (_name, kept, lost) => {
+      const { refreshToken: old } = await auth.register('bob', 'password');
+      const tokens = { new: (await auth.refreshTokens(old)).refreshToken!, late: '' };
+      later(MINUTE);
+      tokens.late = (await auth.refreshTokens(old)).refreshToken!;
+      expect(tokens.late).toBeDefined();
+      later(MINUTE);
+      // The browser has one of the two. Using it ends the other one and the old one.
+      const next = await auth.refreshTokens(tokens[kept]);
+      expect(next.refreshToken).toBeDefined();
+      for (const token of [tokens[lost], old]) {
+        await expect(auth.refreshTokens(token)).rejects.toThrow('Invalid or expired');
+      }
+      later(MINUTE);
+      expect((await auth.refreshTokens(next.refreshToken!)).refreshToken).toBeDefined();
+      expect(await prisma.session.count()).toBe(1);
+    },
+  );
+
+  it('makes one alternate token when many late requests arrive together', async () => {
+    const { refreshToken: old } = await auth.register('bob', 'password');
+    await auth.refreshTokens(old);
+    later(MINUTE);
+    const results = await Promise.all(Array.from({ length: 10 }, () => auth.refreshTokens(old)));
+    const alternate = results.filter((result) => result.refreshToken);
+    expect(alternate).toHaveLength(1);
+    await auth.logout(alternate[0]!.refreshToken!);
+    expect(await prisma.session.count()).toBe(0);
+  });
+
   it('ends after logout, also with the previous token, and when it expires', async () => {
     const { refreshToken } = await auth.register('bob', 'password');
     const { refreshToken: current } = await auth.refreshTokens(refreshToken);

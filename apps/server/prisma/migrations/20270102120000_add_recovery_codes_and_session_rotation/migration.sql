@@ -1,5 +1,6 @@
 -- AlterTable
-ALTER TABLE "sessions" ADD COLUMN     "previous_expires_at" TIMESTAMP(3),
+ALTER TABLE "sessions" ADD COLUMN     "alternate_token_hash" TEXT,
+ADD COLUMN     "previous_expires_at" TIMESTAMP(3),
 ADD COLUMN     "previous_token_hash" TEXT,
 ADD COLUMN     "rotated_at" TIMESTAMP(3);
 
@@ -18,6 +19,9 @@ CREATE INDEX "recovery_codes_user_id_idx" ON "recovery_codes"("user_id");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "recovery_codes_code_hash_key" ON "recovery_codes"("code_hash");
+
+-- CreateIndex
+CREATE UNIQUE INDEX "sessions_alternate_token_hash_key" ON "sessions"("alternate_token_hash");
 
 -- CreateIndex
 CREATE UNIQUE INDEX "sessions_previous_token_hash_key" ON "sessions"("previous_token_hash");

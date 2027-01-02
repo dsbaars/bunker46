@@ -56,13 +56,23 @@ export class EventsController {
       throw new HttpException('Too many open event streams', HttpStatus.TOO_MANY_REQUESTS);
     }
     const stream = reply.raw;
-    // The client left while the token was checked, so there will be no 'close' event any more.
-    if (stream.destroyed) return;
-    const unsubscribe = this.eventsService.subscribeUserActivity(userId, () => {
-      stream.write('data: activity\n\n');
-    });
+    let connected = false;
+    let unsubscribe: (() => void) | null;
+    try {
+      unsubscribe = await this.eventsService.subscribeUserActivity(userId, () => {
+        if (connected) stream.write('data: activity\n\n');
+      });
+    } catch {
+      // Not 503, which tells the web interface that there is no Redis and no use in trying again.
+      throw new HttpException('Event stream not available now', HttpStatus.BAD_GATEWAY);
+    }
     if (!unsubscribe) {
       reply.status(503).send({ message: 'Events service unavailable' });
+      return;
+    }
+    // The client left in the meantime, so there will be no 'close' event any more.
+    if (stream.destroyed) {
+      unsubscribe();
       return;
     }
     // A comment, which clients ignore.
@@ -78,5 +88,6 @@ export class EventsController {
       'X-Accel-Buffering': 'no',
     });
     stream.write('data: connected\n\n');
+    connected = true;
   }
 }

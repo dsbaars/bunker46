@@ -75,7 +75,7 @@ describe('EventsController.stream — TOTP enforcement', () => {
     jwtService.verifyAsync.mockResolvedValue({ sub: 'u1' });
     eventsService.isAvailable.mockReturnValue(true);
     const unsubscribe = vi.fn();
-    eventsService.subscribeUserActivity.mockReturnValue(unsubscribe);
+    eventsService.subscribeUserActivity.mockResolvedValue(unsubscribe);
     const raw = Object.assign(new EventEmitter(), { write: vi.fn(), writeHead: vi.fn() });
     await controller.stream(req, { raw } as unknown as FastifyReply);
     vi.advanceTimersByTime(25_000);
@@ -85,5 +85,28 @@ describe('EventsController.stream — TOTP enforcement', () => {
     expect(raw.write).toHaveBeenCalledTimes(2);
     expect(unsubscribe).toHaveBeenCalledOnce();
     vi.useRealTimers();
+  });
+
+  it('reports an error that a client tries again after, when Redis refuses', async () => {
+    jwtService.verifyAsync.mockResolvedValue({ sub: 'u1' });
+    eventsService.isAvailable.mockReturnValue(true);
+    eventsService.subscribeUserActivity.mockRejectedValue(new Error('refused'));
+    const raw = { write: vi.fn(), writeHead: vi.fn() };
+    const error = await controller
+      .stream(req, { raw } as unknown as FastifyReply)
+      .catch((e: unknown) => e);
+    expect((error as HttpException).getStatus()).toBe(502);
+    expect(raw.writeHead).not.toHaveBeenCalled();
+  });
+
+  it('stops listening when the client left before Redis answered', async () => {
+    jwtService.verifyAsync.mockResolvedValue({ sub: 'u1' });
+    eventsService.isAvailable.mockReturnValue(true);
+    const unsubscribe = vi.fn();
+    eventsService.subscribeUserActivity.mockResolvedValue(unsubscribe);
+    const raw = { destroyed: true, write: vi.fn(), writeHead: vi.fn() };
+    await controller.stream(req, { raw } as unknown as FastifyReply);
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(raw.writeHead).not.toHaveBeenCalled();
   });
 });

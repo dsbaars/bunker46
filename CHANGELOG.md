@@ -52,7 +52,7 @@ migration, which runs when the server starts. There are no settings to change.
 
 ### Upgrading
 
-- A migration adds a table for recovery codes and three columns to the sessions. You stay signed in.
+- A migration adds a table for recovery codes and four columns to the sessions. You stay signed in.
 - API clients: `GET /api/auth/passkey/register/options` is now a `POST`. That route, and the ones that
   change two-factor authentication or delete a passkey, need the current password as `password` in the
   body. `/api/events/stream` no longer accepts `?access_token=`.

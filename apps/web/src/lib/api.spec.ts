@@ -102,7 +102,11 @@ describe('ApiClient', () => {
     it('gives the error when the session is over, and sends nothing twice', async () => {
       mockFetch.mockResolvedValue(refused);
       await expect(api.get('/keys')).rejects.toMatchObject({ status: 401 });
-      expect(sent().map(([url]) => url)).toEqual(['/api/keys', '/api/auth/refresh']);
+      expect(sent().map(([url]) => url)).toEqual([
+        '/api/keys',
+        '/api/auth/refresh',
+        '/api/auth/refresh',
+      ]);
       expect($auth.get()).toMatchObject({ accessToken: null, expired: true });
     });
 

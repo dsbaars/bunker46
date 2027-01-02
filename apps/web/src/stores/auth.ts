@@ -100,7 +100,9 @@ function renew(): Promise<boolean> {
 async function doRenew(): Promise<boolean> {
   const before = $auth.get();
   if (!before.accessToken || before.requiresTotp) return false;
-  const result = await requestAccessToken();
+  const first = await requestAccessToken();
+  // Another tab may have replaced the cookie while this request was on its way with the old one.
+  const result = first === 'rejected' ? await requestAccessToken() : first;
   const now = $auth.get();
   // Logged out or logged in again in the meantime: this answer is about the previous session.
   if (now.accessToken !== before.accessToken) return !!now.accessToken && !now.requiresTotp;

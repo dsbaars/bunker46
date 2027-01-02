@@ -143,6 +143,16 @@ describe('AuthStore', () => {
       expect(store.expired).toBe(false);
     });
 
+    it('stays logged in when another tab replaced the cookie during the request', async () => {
+      const store = useAuthStore();
+      store.setTokens(token());
+      fetchMock
+        .mockResolvedValueOnce({ ok: false, status: 401 })
+        .mockResolvedValueOnce(answer(token('u1', 1)));
+      expect(await store.renew()).toBe(true);
+      expect(store.isAuthenticated).toBe(true);
+    });
+
     it('logs out when another user has logged in in another tab', async () => {
       const store = useAuthStore();
       store.setTokens(token('u1'));

@@ -181,9 +181,12 @@ export class AuthService {
    * Exchange a refresh token for a new access token, and for a new refresh token that replaces it.
    *
    * The session keeps its id, because other tabs hold access tokens that refer to it. The replaced
-   * token keeps working until the new one is used: all tabs of a browser share the cookie and may
-   * refresh at the same time, and the answer with the new token can get lost on the way. Without this
-   * the user would be signed out in both cases.
+   * token keeps working for a while: all tabs of a browser share the cookie and may refresh at the same
+   * time, and the answer with the new token can get lost on the way.
+   *
+   * A late request with the replaced token does not tell whether the browser has the new one. So it gets
+   * an alternate token and the new one stays valid too. The first of the two that is used shows which
+   * one the browser has, and ends the other.
    */
   async refreshTokens(
     refreshToken: string,
@@ -191,7 +194,7 @@ export class AuthService {
   ): Promise<{ accessToken: string; refreshToken?: string; requiresTotp: boolean }> {
     const tokenHash = this.hashRefreshToken(refreshToken);
     const session = await this.prisma.session.findFirst({
-      where: { OR: [{ refreshTokenHash: tokenHash }, { previousTokenHash: tokenHash }] },
+      where: this.sessionWithToken(tokenHash),
       include: { user: true },
     });
     const now = Date.now();
@@ -205,25 +208,33 @@ export class AuthService {
       requiresTotp: false,
     });
 
-    const isPrevious = session.refreshTokenHash !== tokenHash;
+    const isPrevious = session.previousTokenHash === tokenHash;
     if (isPrevious) {
       if ((session.previousExpiresAt?.getTime() ?? 0) <= now) {
         throw new UnauthorizedException('Invalid or expired refresh token');
       }
-      // The other request got the new token. One more would make that one invalid.
+      // The other request got a new token just now, so this one does not need another.
       if (now - (session.rotatedAt?.getTime() ?? 0) < CONCURRENT_REFRESH_MS) return answer();
     }
 
     const newRefreshToken = randomBytes(48).toString('hex');
+    const newTokenHash = this.hashRefreshToken(newRefreshToken);
     const { count } = await this.prisma.session.updateMany({
-      where: { id: session.id, refreshTokenHash: session.refreshTokenHash },
+      where: {
+        id: session.id,
+        refreshTokenHash: session.refreshTokenHash,
+        alternateTokenHash: session.alternateTokenHash,
+      },
       data: {
-        refreshTokenHash: this.hashRefreshToken(newRefreshToken),
-        previousTokenHash: tokenHash,
         // Using the previous token does not make it last longer.
-        previousExpiresAt: isPrevious
-          ? session.previousExpiresAt
-          : new Date(now + PREVIOUS_TOKEN_MS),
+        ...(isPrevious
+          ? { alternateTokenHash: newTokenHash }
+          : {
+              refreshTokenHash: newTokenHash,
+              alternateTokenHash: null,
+              previousTokenHash: tokenHash,
+              previousExpiresAt: new Date(now + PREVIOUS_TOKEN_MS),
+            }),
         rotatedAt: new Date(now),
         expiresAt: this.sessionExpiry(),
         ipAddress: sessionContext?.ipAddress ?? null,
@@ -235,11 +246,20 @@ export class AuthService {
     return answer(newRefreshToken);
   }
 
+  /** The session that a refresh token belongs to, whichever of its tokens it is. */
+  private sessionWithToken(tokenHash: string) {
+    return {
+      OR: [
+        { refreshTokenHash: tokenHash },
+        { alternateTokenHash: tokenHash },
+        { previousTokenHash: tokenHash },
+      ],
+    };
+  }
+
   async logout(refreshToken: string) {
     const tokenHash = this.hashRefreshToken(refreshToken);
-    await this.prisma.session.deleteMany({
-      where: { OR: [{ refreshTokenHash: tokenHash }, { previousTokenHash: tokenHash }] },
-    });
+    await this.prisma.session.deleteMany({ where: this.sessionWithToken(tokenHash) });
   }
 
   async listSessions(userId: string, currentSessionId?: string) {

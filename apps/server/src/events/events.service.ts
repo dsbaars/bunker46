@@ -6,13 +6,34 @@ const CHANNEL_PREFIX = 'bunker46:user:';
 /** Every open page of the web interface has one stream, so this leaves room for many tabs and devices. */
 const MAX_STREAMS_PER_USER = 20;
 
+/** Without a connection to Redis, a command waits until there is one. */
+const SUBSCRIBE_TIMEOUT_MS = 5_000;
+
+interface Subscription {
+  listeners: Set<() => void>;
+  /** Settles when Redis has answered. Shared by all listeners. */
+  ready: Promise<unknown>;
+}
+
+async function withTimeout(command: Promise<unknown>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('No answer from Redis')), SUBSCRIBE_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([command, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 @Injectable()
 export class EventsService implements OnModuleDestroy {
   private readonly logger = new Logger(EventsService.name);
   private publisher: Redis | null = null;
   /** One connection for all streams: a connection that subscribes cannot be used for anything else. */
   private subscriber: Redis | null = null;
-  private readonly listeners = new Map<string, Set<() => void>>();
+  private readonly subscriptions = new Map<string, Subscription>();
 
   constructor() {
     const url = process.env['REDIS_URL'];
@@ -53,35 +74,50 @@ export class EventsService implements OnModuleDestroy {
 
   /** Whether the user can open one more stream. */
   hasRoomFor(userId: string): boolean {
-    return (this.listeners.get(this.channelForUser(userId))?.size ?? 0) < MAX_STREAMS_PER_USER;
+    return (
+      (this.subscriptions.get(this.channelForUser(userId))?.listeners.size ?? 0) <
+      MAX_STREAMS_PER_USER
+    );
   }
 
-  subscribeUserActivity(userId: string, onMessage: () => void): (() => void) | null {
+  /**
+   * Call `onMessage` for each activity of a user. Resolves when Redis has confirmed it, to a function
+   * that stops it, or to null without Redis. Rejects when Redis does not confirm it: a stream that gets
+   * no events must not look connected.
+   */
+  async subscribeUserActivity(userId: string, onMessage: () => void): Promise<(() => void) | null> {
     const subscriber = this.getSubscriber();
     if (!subscriber) return null;
     const channel = this.channelForUser(userId);
-    const listeners = this.listeners.get(channel) ?? new Set();
-    if (listeners.size === 0) {
-      this.listeners.set(channel, listeners);
-      subscriber
-        .subscribe(channel)
-        .catch((err) => this.logger.warn(`Redis subscribe failed: ${err}`));
+    let subscription = this.subscriptions.get(channel);
+    if (!subscription) {
+      subscription = { listeners: new Set(), ready: withTimeout(subscriber.subscribe(channel)) };
+      this.subscriptions.set(channel, subscription);
     }
+    const { listeners, ready } = subscription;
     listeners.add(onMessage);
-    return () => {
+    const stop = () => {
       if (!listeners.delete(onMessage) || listeners.size > 0) return;
-      this.listeners.delete(channel);
+      this.subscriptions.delete(channel);
       subscriber
         .unsubscribe(channel)
         .catch((err) => this.logger.warn(`Redis unsubscribe failed: ${err}`));
     };
+    try {
+      await ready;
+    } catch (err) {
+      this.logger.warn(`Redis subscribe failed: ${err}`);
+      stop();
+      throw err;
+    }
+    return stop;
   }
 
   private getSubscriber(): Redis | null {
     if (!this.subscriber && this.publisher) {
       this.subscriber = this.publisher.duplicate();
       this.subscriber.on('message', (channel) => {
-        for (const listener of this.listeners.get(channel) ?? []) listener();
+        for (const listener of this.subscriptions.get(channel)?.listeners ?? []) listener();
       });
     }
     return this.subscriber;
