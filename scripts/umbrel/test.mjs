@@ -372,6 +372,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (version) {
       cpSync(PACKAGE, older, { recursive: true });
       const digests = Object.fromEntries(APPS.map((app) => [app, findDigest(app, version)]));
+      const missing = APPS.filter((app) => !digests[app]);
+      if (missing.length) throw new Error(`No ${version} image for: ${missing.join(', ')}`);
       setVersion(older, version, digests);
     }
     await testOnUmbrel({

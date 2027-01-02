@@ -11,9 +11,11 @@ release of Bunker46, and right away when it fixes a security problem. Small rele
 next one.
 
 You need Docker, `gh` (signed in), `cosign` 3 and Chromium for Playwright, and about 10 GB of free disk
-space for umbrelOS. Push the version tag, and then run this in a checkout of `main`:
+space for umbrelOS. Push the version tag, and then run this in a checkout of `main`. The test uses
+Playwright and `nostr-tools` from `apps/web`, so install the dependencies first:
 
 ```bash
+pnpm install
 node scripts/umbrel/release.mjs 0.2.4
 ```
 

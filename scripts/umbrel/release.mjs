@@ -1,8 +1,17 @@
 // Prepares the update of Bunker46 in the Umbrel App Store, and submits it when asked.
 // See packaging/umbrel/README.md.
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
+import { join, relative } from 'node:path';
 import { parseArgs } from 'node:util';
 import {
   APPS,
@@ -108,17 +117,32 @@ function replaceStorePackage(dir) {
   writeFileSync(manifestFile, manifest);
 }
 
+/** The content of each file, without the fields that belong to the store. */
+function packageFiles(dir) {
+  const files = readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((entry) => !entry.isDirectory() && entry.name !== '.DS_Store')
+    .map((entry) => join(entry.parentPath, entry.name));
+  return new Map(
+    files.map((file) => {
+      const name = relative(dir, file);
+      let content = readFileSync(file, 'utf8');
+      if (name === 'umbrel-app.yml') {
+        for (const field of STORE_FIELDS) content = content.replace(fieldPattern(field), '');
+      }
+      // Umbrel only runs hooks that are executable
+      const executable = Boolean(statSync(file).mode & 0o100);
+      return [name, `${executable}\n${content}`];
+    }),
+  );
+}
+
 /** Umbrel may change the package in the store. Those changes must not be undone unnoticed. */
 function compareWithOurs(dir) {
-  const differences = ['umbrel-app.yml', 'docker-compose.yml', 'exports.sh'].filter((name) => {
-    const [ours, store] = [PACKAGE, dir].map((from) =>
-      STORE_FIELDS.reduce(
-        (text, field) => text.replace(fieldPattern(field), ''),
-        readFileSync(join(from, name), 'utf8'),
-      ),
-    );
-    return ours !== store;
-  });
+  const ours = packageFiles(PACKAGE);
+  const store = packageFiles(dir);
+  const differences = [...new Set([...ours.keys(), ...store.keys()])].filter(
+    (name) => ours.get(name) !== store.get(name),
+  );
   if (!differences.length) return;
   throw new Error(
     `The package here differs from the one in the store: ${differences.join(', ')}.\n` +
@@ -247,18 +271,19 @@ function submit(version) {
     ...['push', '--quiet', ...(firstPr ? [] : ['--force'])],
     ...[`https://github.com/${owner}/umbrel-apps.git`, `HEAD:refs/heads/${branch}`],
   );
-  rmSync(RESULT);
   if (firstPr) {
+    rmSync(RESULT);
     console.log(`Pushed ${version} to ${firstPr}`);
     console.log(`Its text still describes ${previous}: update the version and the test results.`);
     return;
   }
-  console.log(
-    run('gh', [
-      ...['pr', 'create', '--repo', UPSTREAM, '--base', 'master', '--head', `${owner}:${branch}`],
-      ...['--title', title, '--body-file', BODY],
-    ]).trim(),
-  );
+  const url = run('gh', [
+    ...['pr', 'create', '--repo', UPSTREAM, '--base', 'master', '--head', `${owner}:${branch}`],
+    ...['--title', title, '--body-file', BODY],
+  ]).trim();
+  // Only now, so that --submit can be tried again when one of the steps above fails
+  rmSync(RESULT);
+  console.log(url);
 }
 
 try {
@@ -274,6 +299,7 @@ try {
     },
   });
   const version = positionals[0]?.replace(/^v/, '');
+  if (!/^\d+$/.test(values.wait)) throw new Error('--wait needs a whole number of minutes');
   if (values.help || positionals.length !== 1 || !/^\d+\.\d+\.\d+$/.test(version)) {
     console.log(USAGE);
     process.exitCode = values.help ? 0 : 1;
