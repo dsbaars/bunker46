@@ -163,6 +163,9 @@ class Umbrel {
 
 /** What a user does in the browser, and a Nostr app over the relays. */
 class Session {
+  /** What the browser refused to load or run. */
+  blocked = new Set();
+
   static async open(umbrel) {
     const require = createRequire(join(ROOT, 'apps', 'web', 'package.json'));
     const session = new Session();
@@ -197,6 +200,10 @@ class Session {
     const context = await this.browser.newContext({ ignoreHTTPSErrors: true });
     const page = await context.newPage();
     page.setDefaultTimeout(TIMEOUT);
+    // Umbrel's proxy is between the browser and our Content Security Policy
+    page.on('console', (message) => {
+      if (/Content Security Policy/i.test(message.text())) this.blocked.add(message.text());
+    });
     await page.goto(ORIGIN);
     await page.getByRole('textbox', { name: 'Password' }).fill(this.umbrel.password);
     await page.getByRole('button', { name: `Open Bunker46` }).click();
@@ -237,7 +244,15 @@ class Session {
 
     await page.goto(`${ORIGIN}/settings/security`);
     await page.getByRole('button', { name: 'Register Passkey' }).click();
-    await page.getByText('Passkey registered successfully!').waitFor();
+    const registered = page.getByText('Passkey registered successfully!');
+    // Versions before 0.3.0 do not ask for the password
+    const dialog = page.getByRole('alertdialog');
+    await dialog.or(registered).first().waitFor();
+    if (await dialog.isVisible()) {
+      await dialog.getByLabel('Current Password').fill(this.password);
+      await dialog.getByRole('button', { name: 'Continue' }).click();
+    }
+    await registered.waitFor();
   }
 
   async expectKey(page) {
@@ -340,6 +355,9 @@ export async function testOnUmbrel({ from, to, umbrelos = latestUmbrelOS(), keep
     await session.expectKept();
     done(`Restarted the app. ${kept}`);
     umbrel.checkHealth();
+    if (session.blocked.size) {
+      throw new Error(`The browser blocked content:\n${[...session.blocked].join('\n')}`);
+    }
     done('No container restarted by itself, and the server logged no errors.');
     return { umbrelos, architecture, steps };
   } catch (error) {
