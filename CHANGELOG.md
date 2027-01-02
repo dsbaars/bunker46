@@ -7,6 +7,24 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- A client that asks for its permissions on every connect no longer leaves a new permission request
+  each time for a permission without a kind, such as `nip44_encrypt`, that it already has. Approving
+  such a request no longer stores the permission a second time. This also holds for requests that
+  arrive at the same time.
+- Saving a list of permissions that names the same permission twice no longer removes all of the
+  connection's permissions with an error. It is stored once, also when a connection is created.
+- Saving permissions while the client is sending requests no longer can leave the connection with
+  only a pending request instead of its permissions. A request the client sends while a connection
+  is being created no longer stays pending for a permission the operator chose.
+
+### Upgrading
+
+- A migration removes permissions that are stored more than once, keeping one per connection,
+  method and kind: the granted one if there is one. It then makes the database refuse such
+  duplicates, also for permissions without a kind.
+
 ## [0.2.2] - 2027-01-01
 
 Fixes two problems and makes it easier to run Bunker46 on platforms such as Umbrel and StartOS. There

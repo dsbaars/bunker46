@@ -130,6 +130,10 @@ model ConnectionPermission {
 
   connection BunkerConnection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
 
+  // The migration 20270101220000_deduplicate_connection_permissions creates this index with NULLS NOT
+  // DISTINCT, so that a permission without a kind can be stored only once. Prisma cannot express that
+  // here: a database made with `db:push` gets the plain index, which lets rows without a kind repeat.
+  // ConnectionsService therefore also looks up existing rows before it records a request.
   @@unique([connectionId, method, kind])
   @@index([connectionId])
   @@map("connection_permissions")

@@ -128,10 +128,12 @@ export class BunkerRpcHandler {
             try {
               const parsed = parsePermissionList(connectPerms);
               if (parsed.length > 0) {
-                await this.connections.requestPermissions(connection.id, parsed);
-                this.logger.log(
-                  `Recorded ${parsed.length} pending permission request(s) from connect for ${clientPubkey.slice(0, 12)}...: ${connectPerms}`,
-                );
+                const recorded = await this.connections.requestPermissions(connection.id, parsed);
+                if (recorded > 0) {
+                  this.logger.log(
+                    `Recorded ${recorded} pending permission request(s) from connect for ${clientPubkey.slice(0, 12)}...: ${connectPerms}`,
+                  );
+                }
               }
             } catch {
               this.logger.warn(`Failed to parse perms from connect: ${connectPerms}`);
@@ -283,8 +285,9 @@ export class BunkerRpcHandler {
 
     // Surface a denied gated request as a PENDING permission request (allowed = false) so the operator
     // can approve it in the dashboard — the interactive approval flow extended to capabilities the
-    // client exercises at runtime, not just those it declared on connect. Recorded with skipDuplicates,
-    // so a client retrying the same method/kind cannot spam the queue, and it never downgrades a grant.
+    // client exercises at runtime, not just those it declared on connect. A method/kind the connection
+    // already has is not recorded again (requestPermissions looks it up, and the unique index refuses
+    // it), so a client retrying the same request cannot spam the queue, and it never downgrades a grant.
     if (deniedPermission) {
       try {
         await this.connections.requestPermissions(connection.id, [deniedPermission]);
