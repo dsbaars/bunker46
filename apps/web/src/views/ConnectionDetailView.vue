@@ -80,12 +80,28 @@ async function reloadConnection() {
   connection.value = await api.get(`/connections/${route.params.id}`);
 }
 
+const permissionsSaving = ref(false);
+
+// One change at a time, until the result is on screen: the next change is based on the permissions
+// shown, so an overlapping one would undo this one, and the server could handle them in either order.
+async function changePermissions(change: () => Promise<unknown>) {
+  if (permissionsSaving.value) return;
+  permissionsSaving.value = true;
+  try {
+    await change();
+    await reloadConnection();
+  } finally {
+    permissionsSaving.value = false;
+  }
+}
+
 // Replace the GRANTED whitelist; the backend preserves any pending requests.
 async function setGranted(perms: Perm[]) {
-  await api.put(`/connections/${route.params.id}/permissions`, {
-    permissions: perms.map(wirePerm),
-  });
-  await reloadConnection();
+  await changePermissions(() =>
+    api.put(`/connections/${route.params.id}/permissions`, {
+      permissions: perms.map(wirePerm),
+    }),
+  );
 }
 
 // Grant a method for ALL kinds: replace any kind-scoped grants for this method with a single
@@ -104,6 +120,7 @@ const newKind = ref('');
 // Grant a single specific event kind (e.g. sign_event:30078) typed by the operator. No-op on an
 // invalid number or a kind that is already granted (either specifically or via an all-kinds grant).
 async function grantKind(method: string, kindStr: string) {
+  if (permissionsSaving.value) return;
   const kind = Number.parseInt(kindStr, 10);
   if (!Number.isInteger(kind) || kind < 0) return;
   const alreadyGranted = grantedPerms.value.some(
@@ -130,30 +147,32 @@ async function revokeAll() {
 }
 
 async function approvePerm(perm: Perm) {
-  await api.post(`/connections/${route.params.id}/permissions/approve`, {
-    permissions: [wirePerm(perm)],
-  });
-  await reloadConnection();
+  await changePermissions(() =>
+    api.post(`/connections/${route.params.id}/permissions/approve`, {
+      permissions: [wirePerm(perm)],
+    }),
+  );
 }
 
 async function denyPerm(perm: Perm) {
-  await api.post(`/connections/${route.params.id}/permissions/deny`, {
-    permissions: [wirePerm(perm)],
-  });
-  await reloadConnection();
+  await changePermissions(() =>
+    api.post(`/connections/${route.params.id}/permissions/deny`, {
+      permissions: [wirePerm(perm)],
+    }),
+  );
 }
 
 // Send the requests that are on screen: the app may have added others since they were loaded.
 async function approveAllPending() {
-  await api.post(`/connections/${route.params.id}/permissions/approve`, {
-    permissions: pendingPerms.value.map(wirePerm),
-  });
-  await reloadConnection();
+  await changePermissions(() =>
+    api.post(`/connections/${route.params.id}/permissions/approve`, {
+      permissions: pendingPerms.value.map(wirePerm),
+    }),
+  );
 }
 
 async function denyAllPending() {
-  await api.post(`/connections/${route.params.id}/permissions/deny`, {});
-  await reloadConnection();
+  await changePermissions(() => api.post(`/connections/${route.params.id}/permissions/deny`, {}));
 }
 
 const relays = ref<string[]>([]);
@@ -335,14 +354,16 @@ function formatTime(ts: string) {
           </h2>
           <div class="flex flex-wrap gap-x-2">
             <button
-              class="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              class="text-xs text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="permissionsSaving"
               @click="grantAll"
             >
               {{ t('connectionDetail.grantAll') }}
             </button>
             <button
               v-if="grantedPerms.length"
-              class="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              class="text-xs text-muted-foreground hover:text-foreground cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="permissionsSaving"
               @click="revokeAll"
             >
               {{ t('connectionDetail.revokeAll') }}
@@ -361,13 +382,15 @@ function formatTime(ts: string) {
             </p>
             <div class="flex flex-wrap gap-x-2">
               <button
-                class="text-xs text-primary hover:underline cursor-pointer"
+                class="text-xs text-primary hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                :disabled="permissionsSaving"
                 @click="approveAllPending"
               >
                 {{ t('connectionDetail.approveAll') }}
               </button>
               <button
-                class="text-xs text-destructive hover:underline cursor-pointer"
+                class="text-xs text-destructive hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                :disabled="permissionsSaving"
                 @click="denyAllPending"
               >
                 {{ t('connectionDetail.denyAll') }}
@@ -383,13 +406,15 @@ function formatTime(ts: string) {
               <span class="text-sm font-mono">{{ permissionLabel(perm) }}</span>
               <div class="flex gap-1">
                 <button
-                  class="text-xs px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer"
+                  class="text-xs px-2 py-1 rounded bg-primary/10 text-primary hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  :disabled="permissionsSaving"
                   @click="approvePerm(perm)"
                 >
                   {{ t('connectionDetail.approve') }}
                 </button>
                 <button
-                  class="text-xs px-2 py-1 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer"
+                  class="text-xs px-2 py-1 rounded bg-destructive/10 text-destructive hover:bg-destructive/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                  :disabled="permissionsSaving"
                   @click="denyPerm(perm)"
                 >
                   {{ t('connectionDetail.deny') }}
@@ -437,8 +462,9 @@ function formatTime(ts: string) {
             >
               {{ permissionLabel(perm) }}
               <button
-                class="hover:text-destructive cursor-pointer"
+                class="hover:text-destructive cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 :title="t('common.revoke')"
+                :disabled="permissionsSaving"
                 @click="revokePerm(perm)"
               >
                 ×
@@ -465,6 +491,7 @@ function formatTime(ts: string) {
             <button
               :class="[
                 'w-12 h-6 rounded-full transition-colors cursor-pointer relative',
+                'disabled:opacity-40 disabled:cursor-not-allowed',
                 isMethodAllKinds(method) ? 'bg-primary' : 'bg-muted',
               ]"
               :title="
@@ -474,6 +501,7 @@ function formatTime(ts: string) {
                     : 'permissions.allowAllKinds',
                 )
               "
+              :disabled="permissionsSaving"
               @click="isMethodAllKinds(method) ? revokeMethod(method) : grantAllKinds(method)"
             >
               <span
@@ -503,7 +531,7 @@ function formatTime(ts: string) {
             />
             <button
               class="h-9 px-3 whitespace-nowrap rounded-md bg-primary/10 text-primary text-sm hover:bg-primary/20 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              :disabled="!newKind"
+              :disabled="!newKind || permissionsSaving"
               @click="grantKind('sign_event', newKind)"
             >
               {{ t('common.addKind') }}

@@ -10,7 +10,10 @@ import { withCode } from '../common/with-code.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EncryptionService } from '../common/crypto/encryption.service.js';
 import { EventsService } from '../events/events.service.js';
-import type { ConnectionStatus as PrismaConnectionStatus } from '@/generated/prisma/client.js';
+import type {
+  ConnectionStatus as PrismaConnectionStatus,
+  Prisma,
+} from '@/generated/prisma/client.js';
 import { DEFAULT_CONNECTION_PERMISSIONS, type PermissionDescriptor } from '@bunker46/shared-types';
 
 /**
@@ -168,22 +171,28 @@ export class ConnectionsService {
    * (`allowed = true`) are what the signer actually enforces, as a whitelist under the default-deny
    * RPC handler. Pending requests (`allowed = false`) are PRESERVED, so editing the whitelist never
    * silently discards a client's outstanding permission request.
+   *
+   * Saves and approvals of the same connection run one after the other, so the last one wins. Without
+   * the lock, a save does not see the grants that an overlapping change is storing and leaves them in
+   * place, even when it revokes everything.
    */
   async setPermissions(connectionId: string, requested: PermissionDescriptor[]) {
     const match = uniquePermissions(requested).map((p) => ({
       method: p.method,
       kind: p.kind ?? null,
     }));
+    const lock = lockConnection(this.prisma, connectionId);
     const clearGrants = this.prisma.connectionPermission.deleteMany({
       where: { connectionId, allowed: true },
     });
     if (match.length === 0) {
-      await clearGrants;
+      await this.prisma.$transaction([lock, clearGrants]);
       return;
     }
     // One transaction, so a request the client sends meanwhile never sees the connection without
     // grants (it would be denied and recorded as pending, and the insert would then fail on it).
     await this.prisma.$transaction([
+      lock,
       clearGrants,
       // Drop any pending row that is now being granted, to satisfy the (connectionId, method, kind)
       // unique constraint before inserting the granted rows.
@@ -239,30 +248,34 @@ export class ConnectionsService {
   /**
    * Operator approves the given pending permission requests, turning them into grants. The list is
    * required: a client can add requests at any time, so "all pending" could include some that the
-   * operator has never seen.
+   * operator has never seen. Takes the same lock as setPermissions, so that revoking everything also
+   * revokes what an approval that began earlier is granting.
    */
   async approveRequests(connectionId: string, userId: string, permissions: PermissionDescriptor[]) {
     const conn = await this.prisma.bunkerConnection.findUnique({ where: { id: connectionId } });
     if (!conn || conn.userId !== userId) throw new NotFoundException();
     const match = permissions.map((p) => ({ method: p.method, kind: p.kind ?? null }));
-    // A request for something that is already granted only has to go away: turning it into a grant
-    // would store the same grant twice.
-    const granted = await this.prisma.connectionPermission.findMany({
-      where: { connectionId, allowed: true, OR: match },
-      select: { method: true, kind: true },
-    });
-    if (granted.length > 0) {
-      await this.prisma.connectionPermission.deleteMany({
-        where: {
-          connectionId,
-          allowed: false,
-          OR: granted.map((p) => ({ method: p.method, kind: p.kind })),
-        },
+    await this.prisma.$transaction(async (tx) => {
+      await lockConnection(tx, connectionId);
+      // A request for something that is already granted only has to go away: turning it into a grant
+      // would store the same grant twice.
+      const granted = await tx.connectionPermission.findMany({
+        where: { connectionId, allowed: true, OR: match },
+        select: { method: true, kind: true },
       });
-    }
-    await this.prisma.connectionPermission.updateMany({
-      where: { connectionId, allowed: false, OR: match },
-      data: { allowed: true },
+      if (granted.length > 0) {
+        await tx.connectionPermission.deleteMany({
+          where: {
+            connectionId,
+            allowed: false,
+            OR: granted.map((p) => ({ method: p.method, kind: p.kind })),
+          },
+        });
+      }
+      await tx.connectionPermission.updateMany({
+        where: { connectionId, allowed: false, OR: match },
+        data: { allowed: true },
+      });
     });
     await this.eventsService.publishUserActivity(userId);
   }
@@ -383,6 +396,17 @@ export class ConnectionsService {
       select: { relays: true },
     });
   }
+}
+
+/**
+ * Lock the connection until the end of the transaction, so that changes to its grants run one after
+ * the other. Must be the first statement: each statement sees what was committed when it started. NO
+ * KEY, because a plain FOR UPDATE would also hold up the foreign key check when the client records a
+ * request.
+ */
+function lockConnection(db: Pick<Prisma.TransactionClient, '$queryRaw'>, connectionId: string) {
+  return db.$queryRaw`
+    SELECT id FROM bunker_connections WHERE id = ${connectionId} FOR NO KEY UPDATE`;
 }
 
 /** Method and kind as one value; a missing kind is a value of its own, unlike NULL in the index. */

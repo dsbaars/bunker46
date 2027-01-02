@@ -118,6 +118,45 @@ test('should approve only the permission requests that are on screen', async ({
   await expect(pending.getByText('nip04_encrypt')).toHaveCount(0);
 });
 
+test('should not change permissions again while a change is being saved', async ({
+  page,
+  request,
+}) => {
+  const { key, post } = await setUp(page, request);
+  const connection = await post('/connections', {
+    nsecKeyId: key.id,
+    clientPubkey: getPublicKey(generateSecretKey()),
+    permissions: [],
+  });
+  await page.goto(`/connections/${connection.id}`);
+  const toggle = (method: string) =>
+    page.getByText(method, { exact: true }).locator('..').getByRole('button');
+  await expect(toggle('nip44_encrypt')).toBeEnabled({ timeout: 10000 });
+
+  // Hold the first save, to have time for a second click.
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let saves = 0;
+  await page.route(`**/api/connections/${connection.id}/permissions`, async (route) => {
+    saves++;
+    await released;
+    await route.continue();
+  });
+  await toggle('nip44_encrypt').click();
+  await expect(toggle('nip44_decrypt')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Grant all' })).toBeDisabled();
+  // The field for a kind stays usable, but Enter does not save either.
+  await page.getByRole('spinbutton').fill('7');
+  await page.getByRole('spinbutton').press('Enter');
+  release();
+
+  // The next change builds on the saved one.
+  await toggle('nip44_decrypt').click();
+  const granted = page.getByTitle('Revoke', { exact: true }).locator('..');
+  await expect(granted).toHaveText([/nip44_encrypt/, /nip44_decrypt/]);
+  expect(saves).toBe(2);
+});
+
 test('should open the form for a nostrconnect:// link after signing in or registering', async ({
   page,
 }) => {

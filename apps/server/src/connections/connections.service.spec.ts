@@ -41,8 +41,11 @@ describe('ConnectionsService', () => {
         updateMany: vi.fn().mockResolvedValue({ count: 0 }),
         findMany: vi.fn().mockResolvedValue([]),
       },
-      // The array form: the operations were already created by the caller.
-      $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)) as never,
+      $queryRaw: vi.fn().mockResolvedValue([]) as never,
+      // In the array form, the operations were already created by the caller.
+      $transaction: vi.fn((arg: Promise<unknown>[] | ((tx: unknown) => Promise<unknown>)) =>
+        typeof arg === 'function' ? arg(prisma) : Promise.all(arg),
+      ) as never,
     };
     encryption = {
       encrypt: vi.fn().mockReturnValue('encrypted'),
@@ -432,18 +435,21 @@ describe('ConnectionsService', () => {
         },
         data: { allowed: true },
       });
-      // All four steps run in one transaction.
+      // The lock and all four steps run in one transaction, the lock first.
       const ops = vi.mocked(prisma.$transaction!).mock.calls[0]?.[0] as unknown as unknown[];
-      expect(ops).toHaveLength(4);
+      expect(ops).toHaveLength(5);
+      expect(ops[0]).toBe(vi.mocked(prisma.$queryRaw!).mock.results[0]?.value);
     });
 
-    it('clears the grants without a transaction for an empty list', async () => {
+    it('only clears the grants for an empty list, also after taking the lock', async () => {
       await service.setPermissions('conn-1', []);
       expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledTimes(1);
       expect(prisma.connectionPermission?.deleteMany).toHaveBeenCalledWith({
         where: { connectionId: 'conn-1', allowed: true },
       });
-      expect(prisma.$transaction).not.toHaveBeenCalled();
+      const ops = vi.mocked(prisma.$transaction!).mock.calls[0]?.[0] as unknown as unknown[];
+      expect(ops).toHaveLength(2);
+      expect(ops[0]).toBe(vi.mocked(prisma.$queryRaw!).mock.results[0]?.value);
       expect(prisma.connectionPermission?.createMany).not.toHaveBeenCalled();
     });
 
@@ -552,6 +558,11 @@ describe('ConnectionsService', () => {
         data: { allowed: true },
       });
       expect(prisma.connectionPermission?.deleteMany).not.toHaveBeenCalled();
+      // In one transaction, after taking the lock.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(prisma.$queryRaw).toHaveBeenCalledBefore(
+        vi.mocked(prisma.connectionPermission!.findMany!),
+      );
     });
 
     it('only removes a request for something that is already granted', async () => {
