@@ -4,7 +4,7 @@ storage:
   dataRoot: data
 category: social
 name: Bunker46
-version: "0.2.3"
+version: "0.3.0"
 tagline: Sign in to Nostr apps without sharing your private key
 description: >-
   Bunker46 keeps your Nostr private keys on your Umbrel and signs for the apps you use. An app never gets your nsec: it asks Bunker46 for a signature over Nostr relays (NIP-46), and you decide what it may sign.
@@ -29,7 +29,7 @@ description: >-
 
   - See what was signed, when and by which app, and revoke an app at any time.
 
-  - Protect your account with an authenticator app or a passkey.
+  - Protect your account with an authenticator app and recovery codes, or sign in with a passkey.
 
 
   **Good to know**
