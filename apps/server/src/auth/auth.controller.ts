@@ -24,7 +24,7 @@ import {
 import { CREDENTIALS_LIMIT } from '../common/rate-limits.js';
 import { withCode } from '../common/with-code.js';
 import type { RegistrationResponseJSON, AuthenticationResponseJSON } from '@simplewebauthn/server';
-import { AuthService } from './auth.service.js';
+import { AuthService, refreshTokenDays } from './auth.service.js';
 import { TotpService } from './totp.service.js';
 import { PasskeyService } from './passkey.service.js';
 import { UsersService } from '../users/users.service.js';
@@ -65,10 +65,7 @@ function refreshCookieAttrs() {
 }
 
 function refreshCookieOptions() {
-  // Keep in sync with AuthService's refresh-token expiry — both derive days from
-  // JWT_REFRESH_EXPIRES_IN (default 7d) so the cookie lifetime matches the DB session expiry.
-  const days = parseInt(process.env['JWT_REFRESH_EXPIRES_IN'] ?? '7d') || 7;
-  return { ...refreshCookieAttrs(), maxAge: days * 24 * 60 * 60 };
+  return { ...refreshCookieAttrs(), maxAge: refreshTokenDays() * 24 * 60 * 60 };
 }
 
 function sessionContextFromRequest(req: FastifyRequest): {
@@ -196,7 +193,7 @@ export class AuthController {
     return this.issueSession(reply, result);
   }
 
-  // The ONLY authenticated endpoint that intentionally accepts a pre-TOTP partial token: it is the
+  // This endpoint and the next are the ONLY ones that accept a pre-TOTP partial token: they are the
   // step that completes the second factor. Every other authenticated route below adds
   // TotpVerifiedGuard so a partial token cannot read or mutate account/2FA state.
   @Post('totp/verify')
@@ -217,6 +214,24 @@ export class AuthController {
     return this.issueSession(reply, result);
   }
 
+  @Post('totp/recover')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
+  @HttpCode(HttpStatus.OK)
+  async verifyRecoveryCode(
+    @Req() req: FastifyRequest & { user: { sub: string } },
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @Body() body?: { recoveryCode?: unknown },
+  ) {
+    const result = await this.authService.verifyRecoveryCode(
+      req.user.sub,
+      body?.recoveryCode,
+      sessionContextFromRequest(req),
+    );
+    return this.issueSession(reply, result);
+  }
+
   @Post('totp/setup')
   @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
   @ApiBearerAuth()
@@ -230,11 +245,14 @@ export class AuthController {
   @Post('totp/enable')
   @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
   @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
   @HttpCode(HttpStatus.OK)
   async enableTotp(
     @Req() req: FastifyRequest & { user: { sub: string } },
-    @Body() body: { secret: string; code: string },
+    @Res({ passthrough: true }) reply: FastifyReply,
+    @Body() body: { secret: string; code: string; password?: unknown },
   ) {
+    await this.usersService.confirmPassword(req.user.sub, body?.password);
     const { verifySync } = await import('otplib');
     const result = verifySync({ token: body.code, secret: body.secret });
     const valid = result.valid;
@@ -246,16 +264,39 @@ export class AuthController {
       };
     }
 
-    // This ends all sessions of the user, so they have to log in again, with a code.
-    await this.totpService.enableTotp(req.user.sub, body.secret);
-    return { success: true, requireReauth: true };
+    // This ends all sessions of the user. They have just given their password and a code, so they get
+    // a new session instead of having to log in again.
+    const recoveryCodes = await this.totpService.enableTotp(req.user.sub, body.secret);
+    const session = await this.authService.createVerifiedSession(
+      req.user.sub,
+      sessionContextFromRequest(req),
+    );
+    return this.issueSession(reply, { success: true, recoveryCodes, ...session });
+  }
+
+  @Post('totp/recovery-codes')
+  @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
+  @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
+  @HttpCode(HttpStatus.OK)
+  async regenerateRecoveryCodes(
+    @Req() req: FastifyRequest & { user: { sub: string } },
+    @Body() body?: { password?: unknown },
+  ) {
+    await this.usersService.confirmPassword(req.user.sub, body?.password);
+    return { recoveryCodes: await this.totpService.regenerateRecoveryCodes(req.user.sub) };
   }
 
   @Delete('totp')
   @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
   @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
   @HttpCode(HttpStatus.OK)
-  async disableTotp(@Req() req: FastifyRequest & { user: { sub: string } }) {
+  async disableTotp(
+    @Req() req: FastifyRequest & { user: { sub: string } },
+    @Body() body?: { password?: unknown },
+  ) {
+    await this.usersService.confirmPassword(req.user.sub, body?.password);
     await this.usersService.disableTotp(req.user.sub);
     return { success: true };
   }
@@ -315,12 +356,18 @@ export class AuthController {
     return { success: true };
   }
 
-  @Get('passkey/register/options')
+  // The password is checked here and not in the next step, so that a wrong one does not leave a
+  // passkey on the device that the server does not know. The next step needs the challenge from here.
+  @Post('passkey/register/options')
   @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
   @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
+  @HttpCode(HttpStatus.OK)
   async passkeyRegisterOptions(
     @Req() req: FastifyRequest & { user: { sub: string; username: string } },
+    @Body() body?: { password?: unknown },
   ) {
+    await this.usersService.confirmPassword(req.user.sub, body?.password);
     return this.passkeyService.generateRegistrationOptions(req.user.sub, req.user.username);
   }
 
@@ -339,8 +386,8 @@ export class AuthController {
   @Post('passkey/login/options')
   @HttpCode(HttpStatus.OK)
   @Throttle(CREDENTIALS_LIMIT)
-  async passkeyLoginOptions(@Body() body: { username?: string }) {
-    return this.passkeyService.generateAuthenticationOptions(body.username);
+  async passkeyLoginOptions() {
+    return { options: await this.passkeyService.generateAuthenticationOptions() };
   }
 
   @Post('passkey/login/verify')
@@ -349,17 +396,10 @@ export class AuthController {
   async passkeyLoginVerify(
     @Req() req: FastifyRequest,
     @Res({ passthrough: true }) reply: FastifyReply,
-    @Body() body: { userId?: string; response: AuthenticationResponseJSON },
+    @Body() body: { response: AuthenticationResponseJSON },
   ) {
-    const { verification, userId } = await this.passkeyService.verifyAuthentication(
-      body.response,
-      body.userId,
-    );
-    if (!verification.verified) return { verified: false };
-    const session = await this.authService.loginWithPasskey(
-      userId!,
-      sessionContextFromRequest(req),
-    );
+    const userId = await this.passkeyService.verifyAuthentication(body?.response);
+    const session = await this.authService.loginWithPasskey(userId, sessionContextFromRequest(req));
     return this.issueSession(reply, { verified: true, ...session });
   }
 
@@ -373,11 +413,14 @@ export class AuthController {
   @Delete('passkey/:id')
   @UseGuards(JwtAuthGuard, TotpVerifiedGuard)
   @ApiBearerAuth()
+  @Throttle(CREDENTIALS_LIMIT)
   @HttpCode(HttpStatus.OK)
   async deletePasskey(
     @Req() req: FastifyRequest & { user: { sub: string } },
     @Param('id') id: string,
+    @Body() body?: { password?: unknown },
   ) {
+    await this.usersService.confirmPassword(req.user.sub, body?.password);
     await this.passkeyService.deletePasskey(req.user.sub, id);
     return { success: true };
   }

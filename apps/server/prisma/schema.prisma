@@ -29,6 +29,7 @@ model User {
   connections  BunkerConnection[]
   signingLogs  SigningLog[]
   relayConfigs RelayConfig[]
+  recoveryCodes RecoveryCode[]
 
   @@map("users")
 }
@@ -43,6 +44,13 @@ model Session {
   userId           String   @map("user_id")
   // HMAC-SHA256 of the refresh token (never the plaintext) so a DB leak cannot replay sessions.
   refreshTokenHash String   @unique @map("refresh_token_hash")
+  /// Hash of a second current token, made when the previous one was used again. See AuthService.
+  alternateTokenHash String? @unique @map("alternate_token_hash")
+  /// Hash of the token before the current one. Still accepted for a while, see AuthService.
+  previousTokenHash String? @unique @map("previous_token_hash")
+  previousExpiresAt DateTime? @map("previous_expires_at")
+  /// When the newest token was made.
+  rotatedAt        DateTime? @map("rotated_at")
   ipAddress        String?  @map("ip_address")
   userAgent        String?  @map("user_agent")
   totpVerified     Boolean  @default(false) @map("totp_verified")
@@ -53,6 +61,19 @@ model Session {
 
   @@index([userId])
   @@map("sessions")
+}
+
+/// One-time code to sign in without the authenticator app. Deleted when it is used.
+model RecoveryCode {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  codeHash  String   @unique @map("code_hash")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("recovery_codes")
 }
 
 model Passkey {

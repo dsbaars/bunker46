@@ -41,7 +41,7 @@ describe('BunkerService', () => {
       relayConfig: { findMany: vi.fn().mockResolvedValue([]) },
     };
     encryption = { decrypt: vi.fn().mockReturnValue('decrypted-nsec-hex') };
-    rpcHandler = { setPendingSecretLookup: vi.fn() };
+    rpcHandler = { setPendingSecretLookup: vi.fn(), setRelayLookup: vi.fn() };
     service = new BunkerService(
       rpcHandler as BunkerRpcHandler,
       prisma as PrismaService,

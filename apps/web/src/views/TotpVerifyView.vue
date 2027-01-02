@@ -15,17 +15,26 @@ const { t } = useI18n();
 const auth = useAuthStore();
 const settings = useSettingsStore();
 
+const RECOVERY_CODE_FORMAT = 'XXXX-XXXX-XXXX-XXXX';
+
 const code = ref('');
 const error = ref('');
 const loading = ref(false);
+const useRecoveryCode = ref(false);
+
+function switchMethod() {
+  useRecoveryCode.value = !useRecoveryCode.value;
+  code.value = '';
+  error.value = '';
+}
 
 async function handleVerify() {
   error.value = '';
   loading.value = true;
   try {
-    const res = await api.post<{ accessToken: string }>('/auth/totp/verify', {
-      code: code.value,
-    });
+    const res = useRecoveryCode.value
+      ? await api.post<{ accessToken: string }>('/auth/totp/recover', { recoveryCode: code.value })
+      : await api.post<{ accessToken: string }>('/auth/totp/verify', { code: code.value });
     auth.setTokens(res.accessToken);
     const profile = await api.get<any>('/users/me');
     auth.setUser(profile);
@@ -46,13 +55,27 @@ async function handleVerify() {
         {{ t('totpVerify.title') }}
       </h1>
       <p class="text-muted-foreground mt-2">
-        {{ t('totpVerify.subtitle') }}
+        {{ t(useRecoveryCode ? 'totpVerify.recoverySubtitle' : 'totpVerify.subtitle') }}
       </p>
     </div>
 
     <Card>
       <form class="space-y-4" @submit.prevent="handleVerify">
-        <div>
+        <div v-if="useRecoveryCode">
+          <label for="recovery-code" class="text-sm font-medium mb-1.5 block">{{
+            t('totpVerify.recoveryCode')
+          }}</label>
+          <Input
+            id="recovery-code"
+            v-model="code"
+            :placeholder="RECOVERY_CODE_FORMAT"
+            class="text-center font-mono"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+          />
+        </div>
+        <div v-else>
           <label class="text-sm font-medium mb-1.5 block">{{ t('totpVerify.code') }}</label>
           <Input
             v-model="code"
@@ -69,6 +92,13 @@ async function handleVerify() {
           {{ t('common.verify') }}
         </Button>
       </form>
+      <button
+        type="button"
+        class="mt-4 w-full text-center text-sm text-muted-foreground hover:text-foreground cursor-pointer"
+        @click="switchMethod"
+      >
+        {{ t(useRecoveryCode ? 'totpVerify.useApp' : 'totpVerify.useRecoveryCode') }}
+      </button>
     </Card>
   </div>
 </template>

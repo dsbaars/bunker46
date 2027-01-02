@@ -319,9 +319,11 @@ This tool implements the full [NIP-46 Nostr Remote Signing](https://nips.nostr.c
 
 - Private keys (nsecs) are encrypted at rest using AES-256-GCM
 - Passwords hashed with Argon2
-- 2FA via TOTP and WebAuthn/Passkeys
-- JWT with short-lived access tokens and refresh token rotation
+- 2FA via TOTP with one-time recovery codes, and WebAuthn/Passkeys. Changing them requires the current password
+- JWT with short-lived access tokens, renewed automatically with a rotating refresh token in an HTTP-only cookie
 - **Session management**: list active sessions (with IP and user-agent), revoke a session, or log out all other sessions
+- Requests from relays that are more than 10 minutes old are ignored, so that they cannot be repeated
+- Content Security Policy for the web interface
 - HTTP-only secure cookies option
 - Security ESLint rules enforced
 - Non-root Docker containers

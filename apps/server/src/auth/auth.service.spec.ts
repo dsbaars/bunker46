@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { UnauthorizedException, ForbiddenException } from '@nestjs/common';
 import { AuthService } from './auth.service.js';
+import { hashRecoveryCode } from './recovery-codes.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { UsersService } from '../users/users.service.js';
 import type { JwtService } from '@nestjs/jwt';
@@ -132,7 +133,10 @@ describe('AuthService', () => {
   describe('login', () => {
     it('should throw when user not found', async () => {
       vi.mocked(usersService.findByUsername!).mockResolvedValue(null);
+      vi.mocked(usersService.verifyPassword!).mockResolvedValue(false);
       await expect(authService.login('nobody', 'pass')).rejects.toThrow(UnauthorizedException);
+      // Takes as long as a wrong password, so that the time does not tell which accounts exist.
+      expect(usersService.verifyPassword).toHaveBeenCalledWith(null, 'pass');
     });
 
     it('should throw when password invalid', async () => {
@@ -253,55 +257,62 @@ describe('AuthService', () => {
     });
   });
 
-  describe('refreshTokens', () => {
-    it('should throw when session not found', async () => {
-      vi.mocked(prisma.session!.findUnique!).mockResolvedValue(null);
-      await expect(authService.refreshTokens('bad-refresh')).rejects.toThrow(UnauthorizedException);
+  describe('verifyRecoveryCode', () => {
+    beforeEach(() => {
+      usersService.useRecoveryCode = vi.fn().mockResolvedValue(true);
+      vi.mocked(usersService.findById!).mockResolvedValue({ ...mockUser, totpEnabled: true });
     });
 
-    it('should throw when session expired', async () => {
-      vi.mocked(prisma.session!.findUnique!).mockResolvedValue({
-        id: 's1',
-        userId: mockUser.id,
-        refreshTokenHash: hashRefreshToken('rt'),
-        expiresAt: new Date(Date.now() - 1000),
-        totpVerified: true,
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date(),
-        user: mockUser,
-      });
-      await expect(authService.refreshTokens('rt')).rejects.toThrow(UnauthorizedException);
+    it('starts a verified session and uses up the code', async () => {
+      const result = await authService.verifyRecoveryCode('user-1', 'abcd-efgh');
+      expect(usersService.useRecoveryCode).toHaveBeenCalledWith(
+        'user-1',
+        hashRecoveryCode('user-1', 'ABCDEFGH'),
+      );
+      expect(result.refreshToken).toBeDefined();
+      expect(jwtService.signAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ totpVerified: true, totpEnabled: true }),
+      );
     });
 
-    it('should return new tokens and delete old session', async () => {
-      vi.mocked(prisma.session!.findUnique!).mockResolvedValue({
-        id: 's1',
-        userId: mockUser.id,
-        refreshTokenHash: hashRefreshToken('rt'),
-        expiresAt: new Date(Date.now() + 86400000),
-        totpVerified: true,
-        ipAddress: null,
-        userAgent: null,
-        createdAt: new Date(),
-        user: mockUser,
+    it('refuses an unknown code', async () => {
+      vi.mocked(usersService.useRecoveryCode!).mockResolvedValue(false);
+      const error = await authService.verifyRecoveryCode('user-1', 'x').catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(UnauthorizedException);
+      expect((error as UnauthorizedException).getResponse()).toMatchObject({
+        code: 'RECOVERY_CODE_INVALID',
       });
-      const result = await authService.refreshTokens('rt');
-      // Look up by the hash of the presented token, never the plaintext.
-      expect(prisma.session?.findUnique).toHaveBeenCalledWith({
-        where: { refreshTokenHash: hashRefreshToken('rt') },
-        include: { user: true },
-      });
-      expect(prisma.session?.delete).toHaveBeenCalledWith({ where: { id: 's1' } });
-      expect(result.accessToken).toBe('access-token');
+      expect(prisma.session?.create).not.toHaveBeenCalled();
+    });
+
+    it('refuses anything that is not text, and accounts without TOTP', async () => {
+      await expect(authService.verifyRecoveryCode('user-1', undefined)).rejects.toThrow(
+        UnauthorizedException,
+      );
+      vi.mocked(usersService.findById!).mockResolvedValue(mockUser as never);
+      await expect(authService.verifyRecoveryCode('user-1', 'x')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(usersService.useRecoveryCode).not.toHaveBeenCalled();
     });
   });
 
-  describe('logout', () => {
-    it('should delete sessions by hashed refresh token (never the plaintext)', async () => {
-      await authService.logout('refresh-token');
-      expect(prisma.session?.deleteMany).toHaveBeenCalledWith({
-        where: { refreshTokenHash: hashRefreshToken('refresh-token') },
+  // With a real database in test/sessions.int.spec.ts.
+  describe('refreshTokens', () => {
+    it('should throw when session not found', async () => {
+      prisma.session!.findFirst = vi.fn().mockResolvedValue(null);
+      await expect(authService.refreshTokens('bad-refresh')).rejects.toThrow(UnauthorizedException);
+      // Look up by the hash of the presented token, never the plaintext.
+      const hash = hashRefreshToken('bad-refresh');
+      expect(prisma.session!.findFirst).toHaveBeenCalledWith({
+        where: {
+          OR: [
+            { refreshTokenHash: hash },
+            { alternateTokenHash: hash },
+            { previousTokenHash: hash },
+          ],
+        },
+        include: { user: true },
       });
     });
   });

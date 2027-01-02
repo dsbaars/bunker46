@@ -67,12 +67,12 @@ describe('BunkerService relay connections', () => {
     });
   const runWatchdog = () => (service as unknown as { checkConnections(): void }).checkConnections();
 
-  function ping(signer: string, client = makeKey()) {
+  function ping(signer: string, client = makeKey(), ageSeconds = 0) {
     const key = nip44.v2.utils.getConversationKey(client.sk, signer);
     return finalizeEvent(
       {
         kind: 24133,
-        created_at: Math.floor(Date.now() / 1000),
+        created_at: Math.floor(Date.now() / 1000) - ageSeconds,
         tags: [['p', signer]],
         content: nip44.v2.encrypt(JSON.stringify({ id: '1', method: 'ping', params: [] }), key),
       },
@@ -107,6 +107,42 @@ describe('BunkerService relay connections', () => {
     relay.deliver(ping(signer.pubkey));
     await vi.waitFor(() => expect(relay.published).toHaveLength(1));
     expect(relay.published[0]!.pubkey).toBe(signer.pubkey);
+  });
+
+  it('ignores requests that are not recent, which a relay may deliver again after a restart', async () => {
+    await start(false);
+    const signer = makeKey();
+    service.startListeningForKey(signer.pubkey, signer.hex, []);
+    await subscribed(signer.pubkey);
+    const since = Math.floor(Date.now() / 1000) - 600;
+    expect(Math.abs((relay.filters[0]!['since'] as number) - since)).toBeLessThan(5);
+
+    // Delivered in this order, so the last one shows that the others have been looked at.
+    relay.deliver(ping(signer.pubkey, makeKey(), 620));
+    relay.deliver(ping(signer.pubkey, makeKey(), -620));
+    const slowClock = makeKey();
+    relay.deliver(ping(signer.pubkey, slowClock, 580));
+    await vi.waitFor(() => expect(relay.published).toHaveLength(1));
+    expect(handleRequest).toHaveBeenCalledOnce();
+    expect(handleRequest.mock.calls[0]![0]).toBe(slowClock.pubkey);
+  });
+
+  it('offers a client its own relays and those of its user, without duplicates', async () => {
+    await start(false);
+    const setRelayLookup = vi.fn();
+    Object.assign((service as unknown as { rpcHandler: object }).rpcHandler, {
+      setPendingSecretLookup: vi.fn(),
+      setRelayLookup,
+    });
+    await service.onModuleInit();
+    const lookup = setRelayLookup.mock.calls[0]![0] as (
+      u: string,
+      r: string[],
+    ) => Promise<string[]>;
+    expect(await lookup('u1', ['wss://own.example', `${relay.url}/`])).toEqual([
+      'wss://own.example',
+      relay.url,
+    ]);
   });
 
   it('logs every signer key in as itself', async () => {

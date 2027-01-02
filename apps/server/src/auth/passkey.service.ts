@@ -1,4 +1,10 @@
-import { Injectable, ForbiddenException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import {
   generateRegistrationOptions,
   verifyRegistrationResponse,
@@ -30,15 +36,16 @@ function parseClientChallenge(clientDataJSON: string): string | null {
 
 @Injectable()
 export class PasskeyService {
+  private readonly logger = new Logger(PasskeyService.name);
   private readonly rpName: string;
   private readonly rpId: string;
   private readonly origin: string;
 
   /**
-   * Server-issued challenges, keyed by user id (username flow) or by the challenge value itself
-   * (usernameless flow, where no user is known when options are generated). The expected challenge
-   * is always taken from here — never from client-supplied data — which keeps freshness and replay
-   * protection intact. In-memory, so challenges are not shared across multiple server instances.
+   * Server-issued challenges, keyed by user id (registration) or by the challenge value itself (login,
+   * where no user is known when options are generated). The expected challenge is always taken from
+   * here — never from client-supplied data — which keeps freshness and replay protection intact.
+   * In-memory, so challenges are not shared across multiple server instances.
    */
   private readonly challenges = new Map<string, StoredChallenge>();
 
@@ -96,7 +103,7 @@ export class PasskeyService {
       },
     });
 
-    this.storeChallenge(userId, options.challenge);
+    this.storeChallenge(`register:${userId}`, options.challenge);
     return options;
   }
 
@@ -104,7 +111,7 @@ export class PasskeyService {
     userId: string,
     response: RegistrationResponseJSON,
   ): Promise<Awaited<ReturnType<typeof verifyRegistrationResponse>>> {
-    const expectedChallenge = this.consumeChallenge(userId);
+    const expectedChallenge = this.consumeChallenge(`register:${userId}`);
     if (!expectedChallenge) throw new Error('No challenge found');
 
     const verification = await verifyRegistrationResponse({
@@ -133,65 +140,43 @@ export class PasskeyService {
     return verification;
   }
 
-  async generateAuthenticationOptions(username?: string) {
-    if (username) {
-      const user = await this.prisma.user.findUnique({
-        where: { username },
-        include: { passkeys: true },
-      });
-      if (!user) throw new Error('User not found');
-
-      const options = await generateAuthenticationOptions({
-        rpID: this.rpId,
-        allowCredentials: user.passkeys.map((p) => ({
-          id: p.credentialId,
-          transports: p.transports as any[],
-        })),
-        userVerification: 'preferred',
-      });
-
-      this.storeChallenge(user.id, options.challenge);
-      return { options, userId: user.id };
-    }
-
-    // Usernameless: no allowCredentials so the browser shows discoverable passkeys. No user is known
-    // yet, so the challenge is keyed by its own value; verifyAuthentication only accepts a challenge
-    // found in this store (issued by us, unexpired), never the raw value from the client response.
+  /**
+   * Options for a passkey login. They do not depend on who signs in: the browser offers the passkeys
+   * it knows for this site. Asking for a username first would tell which accounts exist.
+   */
+  async generateAuthenticationOptions() {
     const options = await generateAuthenticationOptions({
       rpID: this.rpId,
       allowCredentials: [],
       userVerification: 'preferred',
     });
-    this.storeChallenge(options.challenge, options.challenge);
-    return { options, userId: undefined };
+    this.storeChallenge(`login:${options.challenge}`, options.challenge);
+    return options;
   }
 
   /**
-   * Verify passkey authentication. If userId is omitted (usernameless flow),
-   * the user is resolved from the credential id in the response.
+   * Verify a passkey login and return whose passkey it is. Every failure gives the same error, so
+   * that it does not tell whether a passkey is known here.
    */
-  async verifyAuthentication(
-    response: AuthenticationResponseJSON,
-    userId?: string,
-  ): Promise<{
-    verification: Awaited<ReturnType<typeof verifyAuthenticationResponse>>;
-    userId: string;
-  }> {
+  async verifyAuthentication(response: AuthenticationResponseJSON): Promise<string> {
+    try {
+      return await this.checkAuthentication(response);
+    } catch (err) {
+      this.logger.warn(`Passkey login failed: ${err instanceof Error ? err.message : err}`);
+      throw withCode(new UnauthorizedException('Passkey login failed'), 'PASSKEY_LOGIN_FAILED');
+    }
+  }
+
+  private async checkAuthentication(response: AuthenticationResponseJSON): Promise<string> {
+    // The challenge in the response only serves to look up the one that we issued and stored.
+    const challenge = parseClientChallenge(response.response.clientDataJSON);
+    const expectedChallenge = challenge && this.consumeChallenge(`login:${challenge}`);
+    if (!expectedChallenge) throw new Error('No challenge found');
+
     const passkey = await this.prisma.passkey.findUnique({
-      where: { credentialId: response.id },
+      where: { credentialId: String(response.id) },
     });
     if (!passkey) throw new Error('Passkey not found');
-    const resolvedUserId = userId ?? passkey.userId;
-    if (passkey.userId !== resolvedUserId) throw new Error('Passkey not found');
-
-    // The expected challenge always comes from trusted server state. For the username flow it is
-    // keyed by user id; for the usernameless flow we use the challenge echoed in the client response
-    // only as a lookup key, and reject unless that exact challenge is one we issued and stored.
-    const challengeKey =
-      userId !== undefined ? userId : parseClientChallenge(response.response.clientDataJSON);
-    if (!challengeKey) throw new Error('No challenge found');
-    const expectedChallenge = this.consumeChallenge(challengeKey);
-    if (!expectedChallenge) throw new Error('No challenge found');
 
     const verification = await verifyAuthenticationResponse({
       response,
@@ -205,15 +190,13 @@ export class PasskeyService {
         transports: passkey.transports as any[],
       },
     });
+    if (!verification.verified) throw new Error('Signature not valid');
 
-    if (verification.verified) {
-      await this.prisma.passkey.update({
-        where: { id: passkey.id },
-        data: { counter: BigInt(verification.authenticationInfo.newCounter) },
-      });
-    }
-
-    return { verification, userId: passkey.userId };
+    await this.prisma.passkey.update({
+      where: { id: passkey.id },
+      data: { counter: BigInt(verification.authenticationInfo.newCounter) },
+    });
+    return passkey.userId;
   }
 
   async listPasskeys(userId: string) {

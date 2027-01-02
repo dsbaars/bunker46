@@ -49,8 +49,10 @@
       "KEY_INVALID": "Ce n'est pas une clé secrète valide",
       "KEY_LABEL_LENGTH": "Le libellé doit comporter de 1 à 100 caractères",
       "KEY_NOT_FOUND": "Clé introuvable",
+      "PASSKEY_LOGIN_FAILED": "Impossible de se connecter avec cette clé d'accès",
       "PASSKEY_NOT_FOUND": "Clé d'accès introuvable",
       "PERMISSIONS_INVALID": "Permissions non valides",
+      "RECOVERY_CODE_INVALID": "Code de récupération non valide ou déjà utilisé",
       "REGISTRATION_DISABLED": "L'inscription est désactivée",
       "RELAY_URL_INVALID": "URL de relais non valide",
       "RELAY_URL_NOT_WSS": "Seules les URL de relais en wss:// sont autorisées",
@@ -84,12 +86,8 @@
     "submit": "Se connecter",
     "or": "ou",
     "passkey": "Se connecter avec une clé d'accès",
-    "useUsername": "Utiliser plutôt le nom d'utilisateur",
-    "hideUsername": "Masquer",
-    "passkeyUsernamePlaceholder": "Nom d'utilisateur (anciennes clés d'accès)",
     "noAccount": "Pas encore de compte ? {register}",
     "register": "S'inscrire",
-    "totpEnabled": "L'authentification à deux facteurs a été activée. Veuillez vous reconnecter.",
     "errors": {
       "failed": "Échec de la connexion",
       "passkeyFailed": "Échec de la connexion avec la clé d'accès",
@@ -115,6 +113,10 @@
     "title": "Authentification à deux facteurs",
     "subtitle": "Saisissez le code à 6 chiffres de votre application d'authentification",
     "code": "Code TOTP",
+    "useRecoveryCode": "Utiliser plutôt un code de récupération",
+    "recoverySubtitle": "Saisissez l'un des codes de récupération que vous avez conservés lors de l'activation de l'authentification à deux facteurs. Chaque code ne fonctionne qu'une fois.",
+    "recoveryCode": "Code de récupération",
+    "useApp": "Utiliser plutôt l'application d'authentification",
     "errors": {
       "invalidCode": "Code non valide"
     }
@@ -424,6 +426,7 @@
       "codePlaceholder": "Saisissez le code à 6 chiffres",
       "setUp": "Configurer TOTP",
       "disable": "Désactiver TOTP",
+      "disableHelp": "Désormais, votre mot de passe suffit pour vous connecter. Vos codes de récupération ne fonctionnent plus.",
       "enabled": "L'authentification à deux facteurs a été activée.",
       "disabled": "L'authentification à deux facteurs a été désactivée.",
       "errors": {
@@ -432,12 +435,32 @@
         "disable": "Échec de la désactivation de TOTP"
       }
     },
+    "recovery": {
+      "title": "Codes de récupération",
+      "left": "Il reste {n} code de récupération. | Il reste {n} codes de récupération.",
+      "none": "Vous n'avez pas de codes de récupération. Sans eux, vous ne pourrez pas vous connecter si vous perdez votre application d'authentification.",
+      "create": "Créer des codes de récupération",
+      "replace": "Créer de nouveaux codes",
+      "replaceHelp": "Vos codes actuels ne fonctionneront plus.",
+      "help": "Conservez ces codes en lieu sûr, par exemple dans un gestionnaire de mots de passe. Un code vous permet de vous connecter si vous perdez votre application d'authentification. Chaque code ne fonctionne qu'une fois et les codes ne seront plus affichés.",
+      "copy": "Copier",
+      "copied": "Copié !",
+      "download": "Télécharger",
+      "done": "J'ai conservé ces codes",
+      "errors": {
+        "create": "Échec de la création des codes de récupération",
+        "copy": "Les codes n'ont pas pu être copiés. Téléchargez-les à la place."
+      }
+    },
     "passkeys": {
       "title": "Clés d'accès",
       "help": "Enregistrez une clé de sécurité matérielle ou un authentificateur biométrique pour vous connecter sans mot de passe.",
       "added": "Ajoutée le {date}",
       "register": "Enregistrer une clé d'accès",
+      "registerHelp": "Saisissez votre mot de passe pour ajouter une clé d'accès.",
       "registered": "Clé d'accès enregistrée !",
+      "delete": "Retirer la clé d'accès",
+      "deleteHelp": "Vous ne pourrez plus vous connecter avec cette clé d'accès.",
       "errors": {
         "verification": "Échec de la vérification",
         "register": "Échec de l'enregistrement de la clé d'accès",

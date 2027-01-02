@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { ForbiddenException } from '@nestjs/common';
+import { generateSecret, generateSync } from 'otplib';
 import { AuthController } from './auth.controller.js';
 import { JwtAuthGuard } from './guards/jwt-auth.guard.js';
 import { TotpVerifiedGuard } from './guards/totp-verified.guard.js';
@@ -28,15 +29,23 @@ describe('AuthController', () => {
       .fn()
       .mockResolvedValue({ accessToken: 'at2', refreshToken: 'rt2', requiresTotp: false }),
     logout: vi.fn().mockResolvedValue(undefined),
-  };
-  const mockTotpService = {};
-  const mockPasskeyService = {
-    verifyAuthentication: vi
+    createVerifiedSession: vi
       .fn()
-      .mockResolvedValue({ verification: { verified: true }, userId: 'user-1' }),
+      .mockResolvedValue({ accessToken: 'at3', refreshToken: 'rt3', requiresTotp: false }),
+  };
+  const mockTotpService = {
+    enableTotp: vi.fn().mockResolvedValue(['CODE']),
+    regenerateRecoveryCodes: vi.fn().mockResolvedValue(['CODE']),
+  };
+  const mockPasskeyService = {
+    verifyAuthentication: vi.fn().mockResolvedValue('user-1'),
+    generateRegistrationOptions: vi.fn().mockResolvedValue({ challenge: 'c' }),
+    deletePasskey: vi.fn().mockResolvedValue(undefined),
   };
   const mockUsersService = {
     count: vi.fn().mockResolvedValue(1),
+    confirmPassword: vi.fn().mockResolvedValue(undefined),
+    disableTotp: vi.fn().mockResolvedValue(undefined),
   };
 
   let controller: AuthController;
@@ -45,8 +54,8 @@ describe('AuthController', () => {
   beforeEach(() => {
     controller = new AuthController(
       mockAuthService as unknown as AuthService,
-      mockTotpService as TotpService,
-      mockPasskeyService as PasskeyService,
+      mockTotpService as unknown as TotpService,
+      mockPasskeyService as unknown as PasskeyService,
       mockUsersService as unknown as UsersService,
     );
     envBackup = process.env['ALLOW_REGISTRATION'];
@@ -209,6 +218,7 @@ describe('AuthController', () => {
       ['disableTotp'],
       ['setupTotp'],
       ['enableTotp'],
+      ['regenerateRecoveryCodes'],
       ['listSessions'],
       ['revokeSession'],
       ['revokeAllOtherSessions'],
@@ -222,10 +232,72 @@ describe('AuthController', () => {
       expect(guards).toContain(TotpVerifiedGuard);
     });
 
-    it('keeps totp/verify open to a partial token (JwtAuthGuard only)', () => {
-      const guards = methodGuards(proto.verifyTotp);
+    it.each([
+      ['totp/verify', proto.verifyTotp],
+      ['totp/recover', proto.verifyRecoveryCode],
+    ])('keeps %s open to a partial token (JwtAuthGuard only)', (_path, method) => {
+      const guards = methodGuards(method);
       expect(guards).toContain(JwtAuthGuard);
       expect(guards).not.toContain(TotpVerifiedGuard);
+    });
+  });
+
+  describe('changes to how the account can be signed in to', () => {
+    const req = { ip: '127.0.0.1', headers: {}, user: { sub: 'u1', username: 'bob' } } as never;
+    const reply = { setCookie: vi.fn(), clearCookie: vi.fn() } as unknown as FastifyReply;
+    const secret = generateSecret();
+    const password = 'current';
+    const enable = async (code: string) =>
+      controller.enableTotp(req, reply, { secret, code, password });
+
+    beforeEach(() => vi.clearAllMocks());
+
+    it.each<[string, () => Promise<unknown>, { mock: { calls: unknown[] } }]>([
+      ['enableTotp', () => enable(generateSync({ secret })), mockTotpService.enableTotp],
+      [
+        'disableTotp',
+        () => controller.disableTotp(req, { password }),
+        mockUsersService.disableTotp,
+      ],
+      [
+        'regenerateRecoveryCodes',
+        () => controller.regenerateRecoveryCodes(req, { password }),
+        mockTotpService.regenerateRecoveryCodes,
+      ],
+      [
+        'passkeyRegisterOptions',
+        () => controller.passkeyRegisterOptions(req, { password }),
+        mockPasskeyService.generateRegistrationOptions,
+      ],
+      [
+        'deletePasskey',
+        () => controller.deletePasskey(req, 'pk', { password }),
+        mockPasskeyService.deletePasskey,
+      ],
+    ])('%s needs the current password', async (_name, call, change) => {
+      mockUsersService.confirmPassword.mockRejectedValueOnce(new Error('wrong password'));
+      await expect(call()).rejects.toThrow('wrong password');
+      expect(change).not.toHaveBeenCalled();
+      await call();
+      expect(mockUsersService.confirmPassword).toHaveBeenLastCalledWith('u1', 'current');
+      expect(change).toHaveBeenCalledOnce();
+    });
+
+    it('enableTotp returns the recovery codes and a session that replaces the ended ones', async () => {
+      const result = await enable(generateSync({ secret }));
+      expect(result).toEqual({
+        success: true,
+        recoveryCodes: ['CODE'],
+        accessToken: 'at3',
+        requiresTotp: false,
+      });
+      expect(reply.setCookie).toHaveBeenCalledWith('refresh_token', 'rt3', expect.any(Object));
+    });
+
+    it('enableTotp changes nothing on a wrong code', async () => {
+      const code = generateSync({ secret: generateSecret() });
+      expect(await enable(code)).toMatchObject({ success: false, code: 'TOTP_CODE_INVALID' });
+      expect(mockTotpService.enableTotp).not.toHaveBeenCalled();
     });
   });
 
@@ -339,15 +411,11 @@ describe('AuthController', () => {
     });
 
     it('passkey login sets no cookie when verification fails', async () => {
-      mockPasskeyService.verifyAuthentication.mockResolvedValueOnce({
-        verification: { verified: false },
-        userId: '',
-      });
-      const result = await controller.passkeyLoginVerify(req, mockReply, {
-        response: {} as never,
-      });
+      mockPasskeyService.verifyAuthentication.mockRejectedValueOnce(new Error('failed'));
+      await expect(
+        controller.passkeyLoginVerify(req, mockReply, { response: {} as never }),
+      ).rejects.toThrow('failed');
       expect(mockReply.setCookie).not.toHaveBeenCalled();
-      expect(result).toEqual({ verified: false });
     });
   });
 });

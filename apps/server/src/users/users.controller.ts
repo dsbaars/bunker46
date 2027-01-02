@@ -36,10 +36,12 @@ export class UsersController {
   ): Promise<UserProfileDto> {
     const user = await this.usersService.findById(req.user.sub);
     const passkeysCount = await this.usersService.getPasskeyCount(user.id);
+    const recoveryCodesLeft = await this.usersService.getRecoveryCodeCount(user.id);
     return {
       id: user.id,
       username: user.username,
       totpEnabled: user.totpEnabled,
+      recoveryCodesLeft,
       passkeysCount,
       createdAt: user.createdAt.toISOString(),
     };

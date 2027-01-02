@@ -12,6 +12,8 @@ export class TestRelay {
   readonly clients = new Set<Client>();
   readonly published: Event[] = [];
   readonly auths: Event[] = [];
+  /** Filters of all subscriptions so far. */
+  readonly filters: Record<string, unknown>[] = [];
 
   /** Refuse every subscription with this reason, or accept it without answering. */
   refuse?: string | 'silent';
@@ -64,6 +66,7 @@ export class TestRelay {
       client.authedAs = event.pubkey;
       send(client.socket, ['OK', event.id, true, '']);
     } else if (type === 'REQ') {
+      this.filters.push(filter);
       const pubkey = (filter as { '#p': string[] })['#p'][0]!;
       if (this.refuse === 'silent') return void client.subs.set(arg, pubkey);
       if (this.refuse) return send(client.socket, ['CLOSED', arg, this.refuse]);

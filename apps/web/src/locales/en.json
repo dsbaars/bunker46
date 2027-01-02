@@ -49,8 +49,10 @@
       "KEY_INVALID": "This is not a valid secret key",
       "KEY_LABEL_LENGTH": "Label must be between 1 and 100 characters",
       "KEY_NOT_FOUND": "Key not found",
+      "PASSKEY_LOGIN_FAILED": "Could not sign in with this passkey",
       "PASSKEY_NOT_FOUND": "Passkey not found",
       "PERMISSIONS_INVALID": "Invalid permissions",
+      "RECOVERY_CODE_INVALID": "Invalid or already used recovery code",
       "REGISTRATION_DISABLED": "Registration is disabled",
       "RELAY_URL_INVALID": "Invalid relay URL",
       "RELAY_URL_NOT_WSS": "Only wss:// relay URLs are allowed",
@@ -84,12 +86,8 @@
     "submit": "Sign In",
     "or": "or",
     "passkey": "Sign in with Passkey",
-    "useUsername": "Use username instead",
-    "hideUsername": "Hide",
-    "passkeyUsernamePlaceholder": "Username (for older passkeys)",
     "noAccount": "Don't have an account? {register}",
     "register": "Register",
-    "totpEnabled": "Two-factor authentication has been enabled. Please sign in again.",
     "errors": {
       "failed": "Login failed",
       "passkeyFailed": "Passkey login failed",
@@ -115,6 +113,10 @@
     "title": "Two-Factor Authentication",
     "subtitle": "Enter the 6-digit code from your authenticator app",
     "code": "TOTP Code",
+    "useRecoveryCode": "Use a recovery code instead",
+    "recoverySubtitle": "Enter one of the recovery codes that you saved when you turned on two-factor authentication. Each code works once.",
+    "recoveryCode": "Recovery code",
+    "useApp": "Use the authenticator app instead",
     "errors": {
       "invalidCode": "Invalid code"
     }
@@ -424,6 +426,7 @@
       "codePlaceholder": "Enter 6-digit code",
       "setUp": "Set Up TOTP",
       "disable": "Disable TOTP",
+      "disableHelp": "From now on, your password alone is enough to sign in. Your recovery codes stop working.",
       "enabled": "Two-factor authentication has been enabled.",
       "disabled": "Two-factor authentication has been disabled.",
       "errors": {
@@ -432,12 +435,32 @@
         "disable": "Failed to disable TOTP"
       }
     },
+    "recovery": {
+      "title": "Recovery codes",
+      "left": "{n} recovery code left. | {n} recovery codes left.",
+      "none": "You have no recovery codes. Without them, you cannot sign in when you lose your authenticator app.",
+      "create": "Create recovery codes",
+      "replace": "Create new codes",
+      "replaceHelp": "Codes that you have now stop working.",
+      "help": "Save these codes in a safe place, such as a password manager. With a code you can sign in when you lose your authenticator app. Each code works once, and they are not shown again.",
+      "copy": "Copy",
+      "copied": "Copied!",
+      "download": "Download",
+      "done": "I have saved these codes",
+      "errors": {
+        "create": "Failed to create recovery codes",
+        "copy": "The codes could not be copied. Download them instead."
+      }
+    },
     "passkeys": {
       "title": "Passkeys",
       "help": "Register a hardware security key or biometric authenticator to sign in without a password.",
       "added": "Added {date}",
       "register": "Register Passkey",
+      "registerHelp": "Enter your password to add a passkey.",
       "registered": "Passkey registered successfully!",
+      "delete": "Remove passkey",
+      "deleteHelp": "You can no longer sign in with this passkey.",
       "errors": {
         "verification": "Verification failed",
         "register": "Failed to register passkey",
