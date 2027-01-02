@@ -168,22 +168,32 @@ export class ConnectionsService {
    * (`allowed = true`) are what the signer actually enforces, as a whitelist under the default-deny
    * RPC handler. Pending requests (`allowed = false`) are PRESERVED, so editing the whitelist never
    * silently discards a client's outstanding permission request.
+   *
+   * Saves of the same connection run one after the other, so the last one wins. Without the lock, a
+   * save that overlaps another one does not see the grants that one is inserting and leaves them in
+   * place, even when it revokes everything.
    */
   async setPermissions(connectionId: string, requested: PermissionDescriptor[]) {
     const match = uniquePermissions(requested).map((p) => ({
       method: p.method,
       kind: p.kind ?? null,
     }));
+    // Must be a statement of its own, before the others: each statement sees what was committed when
+    // it started. NO KEY, because a plain FOR UPDATE would also hold up the foreign key check when the
+    // client records a request.
+    const lockConnection = this.prisma.$queryRaw`
+      SELECT id FROM bunker_connections WHERE id = ${connectionId} FOR NO KEY UPDATE`;
     const clearGrants = this.prisma.connectionPermission.deleteMany({
       where: { connectionId, allowed: true },
     });
     if (match.length === 0) {
-      await clearGrants;
+      await this.prisma.$transaction([lockConnection, clearGrants]);
       return;
     }
     // One transaction, so a request the client sends meanwhile never sees the connection without
     // grants (it would be denied and recorded as pending, and the insert would then fail on it).
     await this.prisma.$transaction([
+      lockConnection,
       clearGrants,
       // Drop any pending row that is now being granted, to satisfy the (connectionId, method, kind)
       // unique constraint before inserting the granted rows.
