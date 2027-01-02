@@ -19,3 +19,5 @@ blob-report/
 .playwright/
 */server-rs/*
 */nip44*
+# Working files of scripts/umbrel
+packaging/umbrel/.work/
