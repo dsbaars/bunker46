@@ -7,6 +7,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [0.2.3] - 2027-01-02
+
+Fixes permissions that were requested or stored more than once, and permissions that could get lost or
+stay in place when several changes arrived at the same time. There is one database migration, which
+runs when the server starts. There are no settings to change.
+
 ### Fixed
 
 - A client that asks for its permissions on every connect no longer leaves a new permission request
@@ -15,7 +21,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   arrive at the same time.
 - Saving a list of permissions that names the same permission twice no longer removes all of the
   connection's permissions with an error. It is stored once, also when a connection is created.
-- Saving permissions while the client is sending requests no longer can leave the connection with
+- Saving permissions while the client is sending requests can no longer leave the connection with
   only a pending request instead of its permissions. A request the client sends while a connection
   is being created no longer stays pending for a permission the operator chose.
 - Saving permissions twice in quick succession no longer leaves permissions from the first save in
@@ -177,7 +183,8 @@ First tagged release. Until now Bunker46 was only available as the `main` branch
 - `docker-compose.yml` now passes `TRUST_PROXY` to the server. A value that was already in `.env` had no
   effect before and takes effect now.
 
-[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.2...HEAD
+[Unreleased]: https://github.com/bunker46/bunker46/compare/v0.2.3...HEAD
+[0.2.3]: https://github.com/bunker46/bunker46/compare/v0.2.2...v0.2.3
 [0.2.2]: https://github.com/bunker46/bunker46/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/bunker46/bunker46/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/bunker46/bunker46/compare/v0.1.1...v0.2.0
